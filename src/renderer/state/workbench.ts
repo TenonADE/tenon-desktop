@@ -1,4 +1,4 @@
-import type { CreateTodo, NoteSummary, NoteUpdated, Project, SaveNote, WorkbenchProject, TodoQuadrant, TodoSummary, TodoUpdated, UpdateTodo } from "@tenonade/protocol";
+import type { NoteSavedItem, TodoCompletedItem, TodosCreatedItem, CreateTodo, NoteSummary, NoteUpdated, Project, SaveNote, WorkbenchProject, TodoQuadrant, TodoSummary, TodoUpdated, UpdateTodo } from "@tenonade/protocol";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { t } from "../i18n";
@@ -6,7 +6,7 @@ import { pluginEnabled } from "../lib/plugins";
 import { folderOf, repositoryFolder } from "../lib/sidebar-groups";
 import { clientFor } from "./connections";
 import { useShownHosts } from "./shell";
-import { LOCAL_HOST, updateHost, useApp, type HostState } from "./store";
+import { LOCAL_HOST, updateHost, useApp, type AppState, type HostState } from "./store";
 
 export function workbenchEnabled(host: HostState) {
   return host.relayTier !== "ordinary" && !host.connection.revoked &&
@@ -30,6 +30,7 @@ export interface QueuedItem {
 }
 
 interface LocalWorkbench {
+  undone?: Record<string, string[]>;
   view: "list" | "quadrants";
   last?: TodoPlace;
   lastNote?: NotePlace;
@@ -138,8 +139,34 @@ export function addNote(place: NotePlace, content: Pick<SaveNote, "markdown" | "
   void deliver(command.noteId);
 }
 
+export function noteSource(note: NoteSummary) {
+  return note.site || (note.url && URL.canParse(note.url) ? new URL(note.url).hostname : undefined);
+}
+
+export function noteProjectId(host: HostState, note: NoteSummary, sessions: AppState["sessions"], filter?: string) {
+  if (filter) return filter;
+  for (const ref of note.sessions.toSorted((a, b) => b.usedAt - a.usedAt)) {
+    if (ref.deviceId !== host.deviceId) continue;
+    const chat = sessions[ref.sessionId];
+    const projectId = chat?.session?.projectId;
+    if (chat?.hostId === host.id && projectId && host.projects.some(p => p.id === projectId) &&
+        note.projects.some(p => p.deviceId === ref.deviceId && p.projectId === projectId)) return projectId;
+  }
+  return null;
+}
+
+export function recentTodoChat(host: HostState, todo: TodoSummary, sessions: AppState["sessions"]) {
+  if (todo.status !== "inProgress") return;
+  const last = todo.sessions.filter(s => s.deviceId === host.deviceId).sort((a, b) => b.usedAt - a.usedAt)[0];
+  return last && sessions[last.sessionId]?.hostId === host.id ? last.sessionId : undefined;
+}
+
+export function openTodo(hostId: string, todoId: string) {
+  useApp.setState({ page: "workbench", artifactSelection: undefined, noteSelection: undefined, todoSelection: { hostId, todoId } });
+}
+
 export function openNote(hostId: string, noteId: string) {
-  useApp.setState({ page: "workbench", artifactSelection: undefined, noteSelection: { hostId, noteId } });
+  useApp.setState({ page: "workbench", todoSelection: undefined, artifactSelection: undefined, noteSelection: { hostId, noteId } });
 }
 
 export const queuedId = ({ command }: QueuedItem) => command.type === "CreateTodo" ? command.todoId : command.noteId;
@@ -306,4 +333,61 @@ export function applyTodoUpdate(hostId: string, { todoId, todo }: TodoUpdated) {
 
 export function updateTodo(hostId: string, todoId: string, patch: Omit<UpdateTodo, "type" | "todoId">) {
   return clientFor(hostId).request({ type: "UpdateTodo", todoId, ...patch });
+}
+
+export type WorkbenchResult = TodosCreatedItem | TodoCompletedItem | NoteSavedItem;
+
+export const resultKey = (hostId: string, sessionId: string, item: WorkbenchResult) =>
+  JSON.stringify([hostId, sessionId, item.id]);
+
+/** 回放时只把本机确认撤销过的标为已撤销。其他变动按当前摘要展示。 */
+export function resultRows(host: HostState, item: WorkbenchResult, undone: string[] = [], turnEnd?: number) {
+  const ready = todosOnline(host) && (item.type === "noteSaved" ? host.noteStatus : host.todoStatus) === "ready";
+  if (item.type === "noteSaved") {
+    const note = host.notes?.find(n => n.id === item.noteId);
+    const status = undone.includes(item.noteId) ? "undone" : !ready ? undefined : !note ? "deleted"
+      : note.updatedAt !== note.createdAt || note.title !== item.title ? "changed" : undefined;
+    return [{ id: item.noteId, title: note?.title ?? item.title, note, projects: note?.projects ?? item.projects,
+      quadrant: undefined, status, canUndo: ready && !status, canOpen: ready && !!note }] as const;
+  }
+  return (item.type === "todosCreated" ? item.todos : [item.todo]).map(card => {
+    const id = card.todoId;
+    const todo = host.todos?.find(candidate => candidate.id === id);
+    const project = todo && host.projects.find(p => p.id === todo.projectId);
+    const end = item.endedAt ?? turnEnd;
+    const status = (() => {
+      if (undone.includes(id)) return "undone";
+      if (!ready) return;
+      if (!todo) return "deleted";
+      if (item.type === "todoCompleted") {
+        if (todo.status !== "completed") return todo.status;
+        // 后来又勾过一次，不能用旧卡片撤销新的完成记录。
+        if (end !== undefined && todo.completedAt !== undefined && todo.completedAt > end) return "completed";
+        return;
+      }
+      if (todo.status !== "pending") return todo.status;
+      if (todo.updatedAt !== todo.createdAt || todo.title !== card.title || todo.projectId !== card.project?.projectId ||
+          todo.quadrant !== card.quadrant) return "changed";
+    })();
+    return { id, title: todo?.title ?? card.title, note: undefined,
+      projects: project ? [{ name: project.name, deviceId: project.deviceId, projectId: project.id }]
+        : card.project && (!todo || todo.projectId === card.project.projectId) ? [card.project] : [],
+      quadrant: todo ? todo.quadrant : card.quadrant, status, canUndo: ready && !status, canOpen: ready && !!todo } as const;
+  });
+}
+
+export async function undoResult(sessionId: string, item: WorkbenchResult) {
+  const slice = useApp.getState().sessions[sessionId]!;
+  const hostId = slice.hostId;
+  const key = resultKey(hostId, sessionId, item);
+  const rows = () => resultRows(useApp.getState().hosts[hostId]!, item, useWorkbench.getState().undone?.[key],
+    item.turnId ? slice.turnTimes[item.turnId]?.endedAt : undefined);
+  for (const { id } of rows()) {
+    // 上一条请求期间可能收到别处的修改。逐条核对，失败后可只重试余下的。
+    if (!rows().some(row => row.id === id && row.canUndo)) continue;
+    if (item.type === "todoCompleted") await updateTodo(hostId, id, { status: item.previousStatus });
+    else await clientFor(hostId).request(item.type === "noteSaved" ? { type: "DeleteNote", noteId: id } : { type: "DeleteTodo", todoId: id });
+    const { undone } = useWorkbench.getState();
+    save({ undone: { ...undone, [key]: [...undone?.[key] ?? [], id] } });
+  }
 }

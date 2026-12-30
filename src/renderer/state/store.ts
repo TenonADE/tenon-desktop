@@ -75,6 +75,10 @@ export interface Draft {
   worktree?: SessionWorktreeOptions;
   /** 建好后加入的对话分组。 */
   group?: Group;
+  /** 工作台入口按条目保存，保留普通新对话里没发出的内容。 */
+  workbenchKey?: string;
+  /** 暂时切走时，带资源的原草稿仍归原电脑。 */
+  awayFrom?: Draft;
   /** 正在给哪个总管开新话题。before 是在这之前的新任务草稿，离开时恢复。 */
   topic?: { mainId: string; before: Draft };
 }
@@ -181,6 +185,7 @@ export interface AppState {
   /** 每加一次，输入框就取得焦点。 */
   focusInput: number;
   /** superAgent 是当前总管的设置，侧栏照常显示。plugin: 后面是电脑 ID、插件 ID 和整页的视图 ID。 */
+  todoSelection?: { hostId: string; todoId: string };
   noteSelection?: { hostId: string; noteId: string };
   artifactSelection?: { hostId: string; artifactId: string; version?: number };
   page?: "workbench" | "plugins" | "settings" | "superAgent" | `plugin:${string}/${string}/${string}`;

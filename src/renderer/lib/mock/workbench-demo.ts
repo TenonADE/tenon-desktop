@@ -1,6 +1,6 @@
 import photo from "./domo-photo.jpg?inline";
 import { decodeBytes } from "../attachments";
-import type { NoteDetail, NoteSummary, TodoSummary } from "@tenonade/protocol";
+import type { NoteDetail, NoteSummary, TodoSummary, Turn, TodoCard } from "@tenonade/protocol";
 import type { MockDaemon } from "./mock-daemon";
 
 export const notePhoto = decodeBytes(photo.slice(photo.indexOf(",") + 1));
@@ -83,4 +83,57 @@ export function seedWorkbench(local: MockDaemon, macbook: MockDaemon) {
     local.setArtifact(id, { id, title, kind: i === 1 ? "canvas" : "html", entry, versions, latestVersion: versions.length,
       fileCount: 1, totalBytes: latest.totalBytes, projectId: i === 4 ? "p-site" : "p-tenon", createdAt: versions[0]!.createdAt, updatedAt: latest.createdAt });
   });
+}
+
+/** 演示工作台工具的结果。只响应明确的记下、完成和保存请求。 */
+export function playWorkbench(d: MockDaemon, sessionId: string, turn: Turn) {
+  if (!d.plugins.get("workbench")?.enabled) return false;
+  const { session } = d.sessions.get(sessionId)!;
+  const p = d.projects.find(item => item.id === session.projectId && item.kind !== "scratch");
+  const project = p && { deviceId: p.deviceId, name: p.name, projectId: p.id };
+  const refs = turn.resourceReferences ?? [];
+  const at = Date.now();
+  const base = { turnId: turn.id, status: "completed" as const, endedAt: at };
+  const todoRef = refs.find(r => r.kind === "todo");
+  const noteRef = refs.find(r => r.kind === "note");
+  const note = noteRef ? d.notes.get(noteRef.id) : [...d.notes.values()].find(n => n.sessions.some(s => s.sessionId === sessionId));
+  let reply = "";
+  if (/整理成待办|记成待办|记一条待办|turn .*into to-dos/i.test(turn.text)) {
+    const create = (title: string): TodoCard => {
+      const todoId = d.id("todo");
+      const quadrant = "importantNotUrgent";
+      d.setTodo(todoId, { id: todoId, title, status: "pending", projectId: project?.projectId, quadrant,
+        note: note && { id: note.id, title: note.title }, sessions: [], createdAt: at, updatedAt: at });
+      return { todoId, title, project, quadrant };
+    };
+    const todos: [TodoCard, ...TodoCard[]] = note ? [create("整理上下文时保留每一步的结论"), create("恢复任务前先核对仓库有没有变")]
+      : [create(turn.text.replace(/^记一条待办[：: ]*/, "") || "核对断线重连")];
+    d.append(sessionId, { type: "ItemAdded", item: { ...base, id: d.id("created"), type: "todosCreated", todos } });
+    reply = "已记下待办。";
+  }
+  if (/存成笔记|保存笔记/.test(turn.text)) {
+    const noteId = d.id("note");
+    const article = demoArticle(noteId, "https://example.com/startup", at);
+    const projects = project ? [project] : [];
+    d.setNote(noteId, { ...article, projects });
+    d.append(sessionId, { type: "ItemAdded", item: { ...base, id: d.id("saved"), type: "noteSaved", noteId, title: article.title, projects } });
+    reply += "已保存笔记。";
+  }
+  if (/勾掉|勾完成|标记.*完成|mark .*complete/i.test(turn.text)) {
+    const todo = todoRef ? d.todos.get(todoRef.id) : [...d.todos.values()].find(t => t.status === "inProgress" && t.sessions.some(s => s.sessionId === sessionId));
+    if (todo && todo.status !== "completed") {
+      const owner = d.projects.find(item => item.id === todo.projectId);
+      d.setTodo(todo.id, { ...todo, status: "completed", completedAt: at, updatedAt: at });
+      d.append(sessionId, { type: "ItemAdded", item: { ...base, id: d.id("completed"), type: "todoCompleted", previousStatus: todo.status,
+        todo: { todoId: todo.id, title: todo.title, quadrant: todo.quadrant,
+          project: owner && { deviceId: owner.deviceId, name: owner.name, projectId: owner.id } } } });
+      reply += "已完成待办。";
+    }
+  }
+  if (!reply && todoRef?.start) reply = "开始做了。";
+  if (!reply && noteRef && note) reply = note.summary ?? note.title;
+  if (!reply) return false;
+  d.append(sessionId, { type: "ItemAdded", item: { ...base, id: d.id("reply"), type: "agentMessage", text: reply } });
+  d.endTurn(sessionId, turn.id, "completed");
+  return true;
 }

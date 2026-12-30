@@ -348,7 +348,7 @@ describe("新话题", () => {
       if (topic) newTopic(main());
       else { newDraft(); setDraft({ projectId: "p-site", runtimeId: "rt-codex" }); }
       const key = inputKey(useApp.getState());
-      setInput(key, { text: "更新 @首页", mentions: [{ id: resource.id, title: resource.title, artifact: true }] });
+      setInput(key, { text: "更新 @首页", mentions: [{ id: resource.id, title: resource.title, resource: "artifact" }] });
       const received = connections.get("local")!.demo!.received;
       const start = received.length;
       await sendInput(key);

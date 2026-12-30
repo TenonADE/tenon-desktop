@@ -17,6 +17,10 @@ export function useAttach() {
   const t = useT();
   const key = useApp(inputKey);
   const reason = useApp((state) => {
+    if (!state.selectedId && state.draft.awayFrom) {
+      const { hostId } = state.draft.awayFrom;
+      return t("workbench.away", { name: state.hosts[hostId]?.name ?? hostId });
+    }
     if (state.selectedId && state.sessions[state.selectedId]?.session?.readOnly) return t("composer.placeholderReadOnly");
     if (composerHost(state).connection.status !== "open") return t("attach.offline");
     if (composerHost(state).relayTier === "ordinary") return t("attach.ordinary");

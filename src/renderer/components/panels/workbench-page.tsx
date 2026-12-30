@@ -1,4 +1,4 @@
-import { Activity, useLayoutEffect, useRef, useState } from "react";
+import { Activity, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TopBar } from "@/components/top-bar";
 import { Thumbnail } from "@/components/thread/artifact-card";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import { useT } from "@/i18n";
 import { ago } from "@/lib/ago";
 import { PREVIEW_LIMIT } from "@/lib/preview-pool";
 import { cn } from "@/lib/cn";
-import { errorText } from "@/state/actions";
+import { errorText, loadArchived } from "@/state/actions";
 import { artifactNote, artifactsEnabled, deleteArtifact, loadArtifacts, useArtifactList } from "@/state/artifacts";
 import { useShownHosts } from "@/state/shell";
 import { useApp, type HostState } from "@/state/store";
@@ -28,6 +28,11 @@ function HostStatus({ host }: { host: HostState }) {
   const t = useT();
   const status = useArtifactList(artifactsEnabled(host) ? host.id : undefined);
   const offline = host.connection.status !== "open";
+  const missing = useApp(s => host.catalog === "current" && host.features.sessionManagement &&
+    [...host.todos ?? [], ...host.notes ?? []].some(row => row.sessions.some(ref => ref.deviceId === host.deviceId && !s.sessions[ref.sessionId])));
+  useEffect(() => {
+    if (missing && !offline) void loadArchived(host.id).catch(error => toastError(t("error.listSessions"), errorText(error)));
+  }, [host.id, offline, missing, t]);
   if (!offline && status !== "failed" && host.todoStatus !== "failed" && host.noteStatus !== "failed") return null;
   return <div role="status" className="flex items-center gap-1 text-meta text-fg-muted">
     <span className="truncate">{host.name}</span><LocalMark hostId={host.id} />
@@ -94,7 +99,8 @@ export function WorkbenchPage() {
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   const active = todos.filter(row => row.todo.status !== "completed");
-  const grid = !reading && view === "quadrants";
+  const [locating, setLocating] = useState(() => !!useApp.getState().todoSelection);
+  const grid = !reading && !locating && view === "quadrants";
   const artifacts = computers.flatMap(host => (host.artifacts ?? []).filter(item => matches(host, item)).map(artifact => ({ host, artifact })))
     .sort((a, b) => b.artifact.updatedAt - a.artifact.updatedAt);
   const previews = new Set(artifacts.slice(0, PREVIEW_LIMIT));
@@ -160,7 +166,7 @@ export function WorkbenchPage() {
         <div className="flex h-8 items-center gap-2 px-1">
           <h2 className="text-title font-semibold">{t("workbench.todos")}</h2>
           <span className="mr-auto text-meta text-fg-muted">{active.length}</span>
-          <Segmented label={t("workbench.view")} value={grid ? "quadrants" : "list"} onChange={next => { if (next === "quadrants") close(); setTodoView(next); }}
+          <Segmented label={t("workbench.view")} value={grid ? "quadrants" : "list"} onChange={next => { setLocating(false); if (next === "quadrants") close(); setTodoView(next); }}
             options={[{ value: "list", label: t("workbench.list"), icon: ListBulletsIcon },
               { value: "quadrants", label: t("workbench.quadrants"), icon: TableIcon }]} />
         </div>
@@ -189,7 +195,7 @@ export function WorkbenchPage() {
         {start && <Activity mode={reading ? "hidden" : "visible"}>
           <NoteInput key={JSON.stringify(start)} start={start} targets={targets} hosts={projectHosts} close={() => setStart(undefined)} />
         </Activity>}
-        {article ? <NoteReader key={JSON.stringify([article.hostId, article.note.id])} row={article} hosts={projectHosts} close={close} /> :
+        {article ? <NoteReader key={JSON.stringify([article.hostId, article.note.id])} row={article} hosts={projectHosts} filter={projects.get(filter)?.find(p => p.hostId === article.hostId)?.project.id} close={close} /> :
           reading ? <p className="text-ui text-fg-muted">{t(hosts[reading.hostId]?.noteStatus === "loading" ? "common.loading" : "notes.missing")}</p> : <>
         {!cards.length && <p className="text-meta text-fg-muted">{t(!ids.length ? "workbench.noHost" : loading ? "panels.starting" : "notes.empty")}</p>}
         <div className="columns-1 gap-4 min-[960px]:columns-2 min-[1401px]:columns-3 min-[1701px]:columns-4">

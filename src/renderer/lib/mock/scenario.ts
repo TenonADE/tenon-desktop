@@ -1,4 +1,4 @@
-import { seedWorkbench } from "./workbench-demo";
+import { playWorkbench, seedWorkbench } from "./workbench-demo";
 // 模拟模式的演示数据：直接装入 protocol 的 fixtures/events 样例，另有几个按脚本播放的会话，
 // 以及收到消息后播放的一轮回复。
 import type {
@@ -749,6 +749,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     // 任选一个目录都预览为 Probe。
     pluginSource: () => probe,
     onTurn: (sessionId, turn, signal) => {
+      if (playWorkbench(d, sessionId, turn)) return;
       if (playChatDemo(d, sessionId, turn, macbook, MACBOOK)) return;
       reportUsage(sessionId, turn.runId);
       const { session } = d.sessions.get(sessionId)!;
@@ -1255,7 +1256,7 @@ export function demoRemote(name: string) {
       SearchFiles: ({ sessionId, query }) => ({ type: "FileMatches",
         paths: [...demoFiles, ...(sessionId ? ["ci/mobile.yml"] : [])].filter((path) => path.includes(query.toLowerCase())) }),
     },
-    onTurn: (sessionId, turn, signal) => { void play(remote, sessionId, turn.id, liveReply(turn.text), { signal, ...endOf(turn.text) }); },
+    onTurn: (sessionId, turn, signal) => { if (!playWorkbench(remote, sessionId, turn)) void play(remote, sessionId, turn.id, liveReply(turn.text), { signal, ...endOf(turn.text) }); },
   });
   remote.setPlugin(superAgent.id, installed(superAgent, off));
   remote.setPlugin(workbench.id, installed(workbench, { ...off, autoBind: false }));

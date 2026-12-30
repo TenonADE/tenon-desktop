@@ -331,7 +331,11 @@ export class ProtocolClient {
         type: "CommandError", code: "PeerUnsupported", message: t("client.peerOld"),
       }));
     }
-    if ((!this.features.backgroundTasks && command.type === "StopBackgroundTask") ||
+    const resources = command.type === "SendTurn" || command.type === "SteerTurn" ? command.resourceReferences
+      : command.type === "OpenTopic" ? command.message?.resourceReferences : undefined;
+    if (resources?.some(ref => this.relayTier === "ordinary" ||
+        !(ref.pluginId === "workbench" && (ref.kind === "todo" || ref.kind === "note") ? this.features.workbench : this.features.artifacts)) ||
+      (!this.features.backgroundTasks && command.type === "StopBackgroundTask") ||
       (!this.features.inputCommands && command.type === "ListCommands") ||
       (!this.features.logManagement && (command.type === "GetLogStatus" || command.type === "SetTestLogging" || command.type === "ClearLogs")) ||
       (!this.features.logExport && command.type === "ReadLogs") ||
@@ -360,9 +364,7 @@ export class ProtocolClient {
           command.type === "UpdateNote" || command.type === "DeleteNote" || command.type === "ReadArtifactFile" && command.source === "note")) ||
       ((!this.features.artifacts || this.relayTier === "ordinary") && (
         command.type === "ListArtifacts" || command.type === "GetArtifact" || command.type === "DeleteArtifact" ||
-        command.type === "ReadArtifactFile" && command.source === "artifact" ||
-        (command.type === "SendTurn" || command.type === "SteerTurn") && command.resourceReferences ||
-        command.type === "OpenTopic" && command.message?.resourceReferences)) ||
+        command.type === "ReadArtifactFile" && command.source === "artifact")) ||
       (!this.features.sessionImages && command.type === "ReadSessionImage") ||
       (!this.features.attachments && (command.type === "UploadAttachment" || command.type === "ReadAttachment" ||
         ((command.type === "SendTurn" || command.type === "SteerTurn") && command.attachments))) ||

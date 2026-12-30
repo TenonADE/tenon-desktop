@@ -11,10 +11,10 @@ import { toastError } from "@/components/ui/toast";
 import { useT } from "@/i18n";
 import { dayText } from "@/lib/ago";
 import { cn } from "@/lib/cn";
-import { errorText, openSession } from "@/state/actions";
+import { errorText, openSession, workbenchDraft } from "@/state/actions";
 import { clientFor } from "@/state/connections";
-import { updateHost, type HostState } from "@/state/store";
-import { deliver, discardQueued, openNote, todosOnline, useDeliveries, type QueuedItem } from "@/state/workbench";
+import { useApp, updateHost, type HostState } from "@/state/store";
+import { deliver, discardQueued, noteSource, noteProjectId, openNote, todosOnline, useDeliveries, type QueuedItem } from "@/state/workbench";
 import { NoteProjectPicker, resolveProject } from "./note-input";
 
 export interface NoteRow {
@@ -22,10 +22,6 @@ export interface NoteRow {
   host?: HostState;
   note: NoteSummary;
   queued?: QueuedItem;
-}
-
-function source(note: NoteSummary) {
-  return note.site || (note.url && webLink(note.url) ? new URL(note.url).hostname : undefined);
 }
 
 function Delivery({ row, close }: { row: NoteRow; close(): void }) {
@@ -61,7 +57,7 @@ export function NoteCard({ row, hosts, count }: { row: NoteRow; hosts: HostState
       {summary && <span className={cn("mt-1 block text-meta leading-relaxed wrap-anywhere whitespace-pre-line text-fg-muted",
         note.coverPath ? "line-clamp-3" : "line-clamp-6")}>{summary}</span>}
       <span className="mt-3 flex items-center gap-1 text-meta text-fg-muted">
-        <span className="truncate">{[source(note) || t("notes.self"), count && t("notes.todos", { count })].filter(Boolean).join(" · ")}</span>
+        <span className="truncate">{[noteSource(note) || t("notes.self"), count && t("notes.todos", { count })].filter(Boolean).join(" · ")}</span>
         <span className="ml-auto flex max-w-1/2 gap-1 overflow-hidden">
           {note.projects.map(p => <span key={JSON.stringify([p.deviceId, p.projectId])} title={p.name}><ProjectIcon project={resolveProject(hosts, p)} /></span>)}
         </span>
@@ -74,7 +70,20 @@ export function NoteCard({ row, hosts, count }: { row: NoteRow; hosts: HostState
   </button>;
 }
 
-export function NoteReader({ row, hosts, close }: { row: NoteRow; hosts: HostState[]; close(): void }) {
+export function NotePanel({ hostId, noteId }: { hostId: string; noteId: string }) {
+  const t = useT();
+  const host = useApp(state => state.hosts[hostId]);
+  const note = host?.notes?.find(n => n.id === noteId);
+  if (!host || !note) return <p className="p-4 text-ui text-fg-muted">{t(host?.noteStatus === "ready" ? "notes.missing" :
+    host?.noteStatus === "loading" ? "common.loading" : "workbench.unavailable")}</p>;
+  return <div className="quiet-scroll min-h-0 flex-1 overflow-auto p-4">
+    <NoteReader row={{ hostId, host, note }} hosts={[host]} panel close={() => openNote(hostId, noteId)} />
+  </div>;
+}
+
+export function NoteReader({ row, hosts, close, panel, filter }: {
+  row: NoteRow; hosts: HostState[]; close(): void; panel?: boolean; filter?: string;
+}) {
   const t = useT();
   const { host, hostId, note, queued } = row;
   const { id: noteId, updatedAt, projects, sessions, url } = note;
@@ -147,19 +156,28 @@ export function NoteReader({ row, hosts, close }: { row: NoteRow; hosts: HostSta
       {t("notes.stored")}<span className="truncate">{host?.name ?? queued?.name}</span><LocalMark hostId={hostId} />
     </div>
   </div>;
+  function chat(text?: string) {
+    const project = noteProjectId(host!, note, useApp.getState().sessions, filter);
+    workbenchDraft(hostId, project, "note", note, text);
+  }
+  const actions = editable && !editing && !panel && <div className="flex flex-wrap items-center gap-2">
+    <Button onClick={() => chat(t("notes.extractPrompt"))}>{t("notes.extract")}</Button>
+    <Button variant="primary" onClick={() => chat()}>{t("notes.chat")}</Button>
+  </div>;
   return <div className="flex items-start gap-4">
-    <article className="min-w-0 flex-1 rounded-lg bg-card px-4 py-6 shadow-card min-[960px]:px-7 min-[1401px]:px-8">
+    <article className={cn("min-w-0 flex-1", !panel && "rounded-lg bg-card px-4 py-6 shadow-card min-[960px]:px-7 min-[1401px]:px-8")}>
       <div className="mx-auto max-w-[700px] space-y-4">
+        {actions}
         {queued ? <Delivery row={row} close={close} /> : !online && <p className="text-meta text-fg-muted">{t("workbench.offline")}</p>}
         <div className="flex items-start gap-2">
           {editing ? <input className={cn(inputClass, "min-w-0 flex-1")} aria-label={t("notes.noteTitle")} value={editing.title}
             onChange={e => setEditing({ ...editing, title: e.target.value })} /> :
-            <h2 className="selectable flex-1 text-page font-semibold wrap-anywhere">{note.title}</h2>}
-          <Dialog>
+            <h2 className={cn("selectable flex-1 font-semibold wrap-anywhere", panel ? "text-title" : "text-page")}>{note.title}</h2>}
+          {panel ? online && <Button size="sm" variant="ghost" onClick={close}>{t("workbench.viewItem")}</Button> : <Dialog>
             <DialogTrigger render={<Button variant="ghost" size="icon" className="min-[1401px]:hidden" aria-label={t("notes.details")} />}><InfoIcon /></DialogTrigger>
             <DialogPopup title={t("notes.details")} className="max-h-[85vh] overflow-y-auto">{details}</DialogPopup>
-          </Dialog>
-          {!editing && online && !queued && <>
+          </Dialog>}
+          {!panel && !editing && online && !queued && <>
             <Button size="icon" variant="ghost" disabled={busy || (note.kind !== "url" && markdown === undefined)}
               aria-label={t("workbench.edit")} onClick={() => setEditing({ title: note.title, markdown: markdown ?? "" })}><PencilSimpleIcon /></Button>
             <Dialog>
@@ -176,7 +194,7 @@ export function NoteReader({ row, hosts, close }: { row: NoteRow; hosts: HostSta
         <div className="flex flex-wrap items-center gap-2 text-meta text-fg-muted">
           {[note.author, note.publishedDate, !url && t("notes.self")].filter(Boolean).join(" · ")}
           {url && webLink(url) && <a className="inline-flex items-center gap-1 text-link hover:underline" href={url} title={url} target="_blank" rel="noreferrer">
-            {source(note)}<ArrowSquareOutIcon className="size-icon-sm" /><span className="sr-only">{t("notes.original")}</span>
+            {noteSource(note)}<ArrowSquareOutIcon className="size-icon-sm" /><span className="sr-only">{t("notes.original")}</span>
           </a>}
         </div>
         {editing ? <>
@@ -196,8 +214,9 @@ export function NoteReader({ row, hosts, close }: { row: NoteRow; hosts: HostSta
             {queued ? note.summary : !online ? t("notes.connect") : failure ?
               <>{failure} <Button size="sm" onClick={() => setFailure(undefined)}>{t("common.retry")}</Button></> : t("common.loading")}
           </div>}
+        {markdown && actions}
       </div>
     </article>
-    <aside className="hidden w-[300px] shrink-0 rounded-lg bg-card p-4 shadow-card min-[1401px]:block">{details}</aside>
+    {!panel && <aside className="hidden w-[300px] shrink-0 rounded-lg bg-card p-4 shadow-card min-[1401px]:block">{details}</aside>}
   </div>;
 }

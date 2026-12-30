@@ -1,6 +1,6 @@
 import type { AgentMessageItem, UserMessageItem } from "@tenonade/protocol";
-import { openSnapshot } from "@/state/panels";
-import { StackIcon, ArrowBendUpLeftIcon, GitBranchIcon, PuzzlePieceIcon } from "@/components/ui/icons.gen";
+import { WorkbenchLink } from "../workbench-link";
+import { ArrowBendUpLeftIcon, GitBranchIcon, PuzzlePieceIcon } from "@/components/ui/icons.gen";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { hourMinute } from "@/lib/ago";
@@ -178,26 +178,25 @@ function MessageBody({ item, text, hostId, at, variant }: {
     observer.observe(node);
     return () => observer.disconnect();
   }, [card]);
-  const hasBody = !!(text || item.references?.length || item.remoteReferences?.length || item.resourceReferences?.length);
+  const hasBody = !!(text || item.references?.length || item.remoteReferences?.length);
   return (
     <div ref={measure} className={cn("flex flex-col gap-2 whitespace-normal", card ? "items-start" : "items-end")}>
       {!!item.attachments?.length && hostId && (
         <MessageAttachments hostId={hostId} attachments={item.attachments} align={card ? "start" : "end"} />
       )}
+      {item.resourceReferences?.map(({ pluginId, kind, id, title }) => (
+        <div key={JSON.stringify([pluginId, kind, id])} className={cn("flex min-w-0 rounded-md bg-card px-3 py-2 text-fg", card ? "max-w-full" : "tn-mine-width shadow-card")}>
+          {pluginId === "workbench" && hostId && (kind === "todo" || kind === "note" || kind === "artifact")
+            ? <WorkbenchLink hostId={hostId} kind={kind} id={id} title={title} card={kind !== "artifact"} />
+            : <span className="truncate text-meta">@{title}</span>}
+        </div>
+      ))}
       {hasBody && (
         <div data-reveal={item.id} className={card ? "w-full" : "tn-mine-width"}>
           <div className={cn(
             "selectable break-words whitespace-pre-wrap",
             card ? "rounded-sm text-ui text-fg-subtle" : "rounded-lg rounded-br-sm bg-mine bg-linear-to-b from-mine-top to-mine px-3.5 py-2 text-fg shadow-mine",
           )}>
-            {item.resourceReferences?.map(({ pluginId, kind, id, title }) => (
-              pluginId === "workbench" && kind === "artifact" && hostId
-                ? <button type="button" key={id} onClick={() => openSnapshot(hostId, id, title)}
-                    className="mr-1 inline-flex max-w-full items-center gap-1 rounded-full bg-card px-2 py-1 align-middle text-meta text-fg hover:bg-hover">
-                    <StackIcon className="size-icon-sm shrink-0" /><span className="truncate">@{title}</span>
-                  </button>
-                : <span key={id} className="mr-1 text-meta">@{title}</span>
-            ))}
             {item.references?.map((id) => <SessionLink hostId={hostId} key={id} id={id} />)}
             {item.remoteReferences?.map(({ peerId, sessionId: id, title }) => <RemoteLink hostId={hostId} key={peerId + id} peerId={peerId} id={id} title={title} />)}
             {text && <MessageText item={item} text={text} columns={columns} />}

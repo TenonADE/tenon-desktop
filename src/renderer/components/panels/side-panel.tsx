@@ -1,5 +1,5 @@
 // 右侧边栏：插件和 HTML 运行标签共用开合、宽度和最大化。
-import { ArrowLeftIcon, ArrowsInSimpleIcon, ArrowsOutSimpleIcon, CaretDownIcon, PlusIcon, SidebarSimpleIcon, XIcon } from "@/components/ui/icons.gen";
+import { NotePencilIcon, ArrowLeftIcon, ArrowsInSimpleIcon, ArrowsOutSimpleIcon, CaretDownIcon, PlusIcon, SidebarSimpleIcon, XIcon } from "@/components/ui/icons.gen";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
@@ -79,7 +79,7 @@ function Tab({ place, tab, active, onClose }: { place: Place; tab: PanelTab; act
         onAuxClick={(event) => { if (event.button === 1) onClose(title); }}
         className="flex h-full min-w-0 items-center gap-1.5 rounded-md pl-2 outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
-        {artifact && <PanelIcon name="play" className="size-icon shrink-0" />}
+        {"noteId" in tab ? <NotePencilIcon className="size-icon shrink-0" /> : artifact && <PanelIcon name="play" className="size-icon shrink-0" />}
         {panel && <PanelIcon name={panel.icon} className="size-icon shrink-0" />}
         <span className="truncate">{title}</span>
         {badge && <span className="shrink-0 rounded-full bg-hover px-1.5 text-meta text-fg-muted tabular-nums">{badge}</span>}

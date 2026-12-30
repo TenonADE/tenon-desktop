@@ -65,7 +65,7 @@ export function Home() {
   const key = useApp(inputKey);
   const typing = useApp((state) => {
     const input = draftHost(state).inputs[key];
-    return !!(input?.text.trim() || input?.attachments?.length);
+    return !!(state.draft.awayFrom || input?.mentions.length || input?.text.trim() || input?.attachments?.length);
   });
   const topic = useApp((state) => !!state.draft.topic);
   const group = useApp((state) => draftGroup(state)?.name);

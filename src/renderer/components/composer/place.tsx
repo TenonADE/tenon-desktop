@@ -22,14 +22,21 @@ import { stripClass, ToolButton } from "./tool-button";
 /** 上次换走时把话带走、只留下附件的电脑。换回去时话还和这些附件放在一起。 */
 let parted: string | undefined;
 
-/** 换一台电脑做新任务：项目和 Agent 跟着换，已经写好的话和“无项目”带过去，引用的任务和附件只在原来的电脑上有效，不带。附件留在原来的草稿里。
+/** 换一台电脑做新任务：项目和 Agent 跟着换。带工作台引用时保留原草稿；普通草稿只带文字和“无项目”。
  *  那台电脑上已经写着别的话或放了附件时，用它自己的草稿。 */
 export function moveDraft(hostId: string) {
   const state = useApp.getState();
   const { draft, hosts } = state;
   const from = hosts[draft.hostId]!;
   const key = inputKey(state);
-  const input = from.inputs[key];
+  const origin = draft.awayFrom ?? draft;
+  const input = hosts[origin.hostId]?.inputs[key];
+  // 带工作台引用时，原文、附件和卡片始终留在原电脑，换回去继续编辑。
+  if (input?.mentions.some(m => m.resource)) {
+    if (hostId === origin.hostId) setDraft({ ...origin, awayFrom: undefined });
+    else setDraft({ hostId, awayFrom: origin });
+    return;
+  }
   const next = hosts[hostId]!.inputs[DRAFT];
   if (next?.text || (next?.attachments?.length && parted !== hostId)) return newDraft({ hostId });
   const { text = "", attachments } = input ?? {};

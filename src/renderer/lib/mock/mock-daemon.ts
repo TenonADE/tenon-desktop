@@ -630,17 +630,42 @@ export class MockDaemon {
     this.append(sessionId, { type: "RunStarted", run: s.run });
   }
 
+  private useResources(session: Session, refs: Turn["resourceReferences"]) {
+    const project = this.projects.find(p => p.id === session.projectId && p.kind !== "scratch");
+    const deviceId = this.device?.id ?? "dev-local";
+    const usedAt = Date.now();
+    for (const ref of refs ?? []) {
+      if (ref.pluginId !== "workbench") continue;
+      const recent = { deviceId, sessionId: session.id, title: session.title ?? ref.title, usedAt };
+      const sessions = (item: TodoSummary | NoteSummary) => [recent, ...item.sessions.filter(s => s.sessionId !== session.id || s.deviceId !== deviceId)].slice(0, 128);
+      const todo = ref.kind === "todo" && this.todos.get(ref.id);
+      if (todo) this.setTodo(ref.id, { ...todo, sessions: sessions(todo), updatedAt: usedAt,
+        ...(ref.start && { status: "inProgress", projectId: todo.projectId ?? project?.id }) });
+      const note = ref.kind === "note" && this.notes.get(ref.id);
+      if (note) {
+        const projects = !project || note.projects.some(p => p.projectId === project.id && p.deviceId === deviceId) ?
+          note.projects : [...note.projects, { deviceId, projectId: project.id, name: project.name }];
+        this.setNote(ref.id, { ...note, sessions: sessions(note), projects, updatedAt: usedAt });
+      }
+    }
+  }
+
   /** 开始一轮并写入用户消息；autoplay 为 true 时交给 onTurn 播放回复。 */
   startTurn(sessionId: string, text: string, config?: SessionConfig, autoplay = true, references?: Turn["references"],
     attachments?: UserMessageItem["attachments"], remoteReferences?: Turn["remoteReferences"], replyFrom?: string,
     answersTo?: UserMessageItem["answersTo"], partners?: Turn["partners"], resourceReferences?: Turn["resourceReferences"]): { turn: Turn; signal: AbortSignal } {
     const s = this.must(sessionId);
+    for (const ref of resourceReferences ?? []) {
+      if (ref.pluginId !== "workbench") continue;
+      if (ref.kind === "todo" && !this.todos.has(ref.id) || ref.kind === "note" && !this.notes.has(ref.id)) throw commandError("NotFound", "引用不存在");
+      if (ref.start && this.todos.get(ref.id)?.status === "completed") throw commandError("InvalidArguments", "待办已完成");
+    }
     s.activeTurn?.abort.abort();
     if (!s.run || s.run.status !== "running") this.startRun(sessionId);
     this.unarchive(sessionId);
     if (!s.session.title && !s.session.titleSource) {
       // 和真实 daemon 一样，取第一行的前 40 个字。
-      this.update(sessionId, { ...s.session, title: text.trimStart().match(/^.{1,40}/u)?.[0].trimEnd() ?? attachments?.[0].name, titleSource: "prompt" });
+      this.update(sessionId, { ...s.session, title: text.trimStart().match(/^.{1,40}/u)?.[0].trimEnd() ?? attachments?.[0].name ?? resourceReferences?.[0].title, titleSource: "prompt" });
     }
     const turn: Turn = {
       type: "Turn",
@@ -658,6 +683,7 @@ export class MockDaemon {
       type: "userMessage", id: this.id("u"), turnId: turn.id, status: "completed", text,
       ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(resourceReferences && { resourceReferences }), ...(partners && { partners }), ...(attachments && { attachments }), ...(replyFrom && { replyFrom }), ...(answersTo && { answersTo }),
     } });
+    if (resourceReferences) this.useResources(s.session, resourceReferences);
     const signal = s.activeTurn!.abort.signal;
     if (autoplay) this.options.onTurn?.(sessionId, turn, signal);
     return { turn, signal };
@@ -1810,6 +1836,7 @@ export class MockDaemon {
           type: "userMessage", id: this.id("u"), turnId, status: "completed", text,
           ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(resourceReferences && { resourceReferences }), ...(partners && { partners }), ...(attachments && { attachments }), ...(answersTo && { answersTo }),
         } });
+        if (resourceReferences) this.useResources(this.must(sessionId).session, resourceReferences);
         return { type: "Ok" };
       }
       case "Subscribe": {

@@ -1,5 +1,5 @@
 import type { TodoQuadrant, TodoStatus, TodoSummary } from "@tenonade/protocol";
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup, DialogTrigger } from "@/components/ui/dialog";
 import { fieldClass, inputClass } from "@/components/ui/field";
@@ -9,10 +9,10 @@ import { Select } from "@/components/ui/select";
 import { toastError } from "@/components/ui/toast";
 import { intlLocale, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { errorText, newDraft } from "@/state/actions";
+import { errorText, openSession, workbenchDraft } from "@/state/actions";
 import { clientFor } from "@/state/connections";
-import { LOCAL_HOST, type HostState } from "@/state/store";
-import { changeDestination, deliver, discardQueued, openNote, todoParts, todosOnline, updateTodo, useDeliveries, type QueuedItem } from "@/state/workbench";
+import { LOCAL_HOST, useApp, type HostState } from "@/state/store";
+import { changeDestination, deliver, discardQueued, openNote, recentTodoChat, todoParts, todosOnline, updateTodo, useDeliveries, type QueuedItem } from "@/state/workbench";
 import { hostOptions, ProjectPicker, QuadrantMark, QuadrantPicker, quadrants } from "./todo-input";
 
 export interface TodoRow {
@@ -39,8 +39,7 @@ function Links({ text, row }: { text: string; row?: TodoRow }) {
 }
 
 function startTodo(host: HostState, todo: TodoSummary) {
-  const project = host.projects.find(p => p.id === todo.projectId);
-  newDraft({ hostId: host.id, projectId: project?.id ?? null });
+  workbenchDraft(host.id, todo.projectId ?? null, "todo", todo);
 }
 
 function DeleteTodo({ row, disabled }: { row: TodoRow; disabled: boolean }) {
@@ -107,12 +106,21 @@ function EditText({ todo, host, close }: { todo: TodoSummary; host: HostState; c
 function TodoItem({ row, targets, grid, cell }: { row: TodoRow; targets: HostState[]; grid: boolean; cell?: boolean }) {
   const t = useT();
   const { todo, host, queued } = row;
-  const [open, setOpen] = useState(false);
+  const target = useApp(s => s.todoSelection?.hostId === host?.id && s.todoSelection?.todoId === todo.id);
+  const element = useRef<HTMLLIElement>(null);
+  const [open, setOpen] = useState(target);
+  useLayoutEffect(() => {
+    if (!target) return;
+    element.current?.scrollIntoView({ block: "center" });
+    useApp.setState({ todoSelection: undefined });
+  }, [target]);
   const [editing, setEditing] = useState(false);
   const editable = !!host && !queued && todosOnline(host);
   const done = todo.status === "completed";
   const project = host?.projects.find(p => p.id === todo.projectId);
-  const start = editable && !done && <Button size="sm" variant="primary" onClick={() => startTodo(host!, todo)}>{t("workbench.start")}</Button>;
+  const chat = useApp(s => host && recentTodoChat(host, todo, s.sessions));
+  const start = editable && !done && <Button size="sm" variant="primary"
+    onClick={() => chat ? openSession(chat, host!.id) : startTodo(host!, todo)}>{t(chat ? "workbench.back" : "workbench.start")}</Button>;
   const due = todo.dueDate && t("workbench.before", { date: new Intl.DateTimeFormat(intlLocale(), { month: "long", day: "numeric" })
     .format(new Date(todo.dueDate + "T00:00:00")) });
   const status = queued ? t("workbench.unsent") : !editable ? t("workbench.offline") : undefined;
@@ -124,7 +132,7 @@ function TodoItem({ row, targets, grid, cell }: { row: TodoRow; targets: HostSta
   function change(patch: Parameters<typeof updateTodo>[2]) {
     void updateTodo(host!.id, todo.id, patch).catch(error => toastError(t("workbench.saveFailed"), errorText(error)));
   }
-  return <li className={cn("group rounded-md text-ui text-fg", cell ? "bg-card shadow-card" : "hover:bg-hover", open && "bg-field")}
+  return <li ref={element} className={cn("group rounded-md text-ui text-fg", cell ? "bg-card shadow-card" : "hover:bg-hover", open && "bg-field")}
     draggable={!!(grid && editable && !open)} onDragStart={e => {
       e.dataTransfer.setData("application/x-tenon-todo", rowKey(row));
       e.dataTransfer.effectAllowed = "move";
@@ -182,7 +190,8 @@ interface ListProps { rows: TodoRow[]; targets: HostState[] }
 
 export function TodoList({ rows, targets, grid, reading }: ListProps & { grid: boolean; reading?: { hostId: string; noteId: string } }) {
   const t = useT();
-  const [completed, setCompleted] = useState(false);
+  const selected = useApp(s => s.todoSelection);
+  const [completed, setCompleted] = useState(() => rows.some(r => r.host?.id === selected?.hostId && r.todo.id === selected?.todoId && r.todo.status === "completed"));
   const related = ({ todo, host }: TodoRow) => !!reading && host?.id === reading.hostId && todo.note?.id === reading.noteId;
   const groups: (TodoStatus | "unassigned" | "related")[] = grid ? ["unassigned"] : ["related", "inProgress", "pending", "completed"];
   return <div className="quiet-scroll min-h-0 flex-1 overflow-y-auto px-1">

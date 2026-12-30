@@ -42,7 +42,8 @@ interface TabState {
 export type PluginTab = TabState & { pluginId: string; viewId: string; entryPath?: never };
 type SnapshotTab = TabState & { artifactId: string; version?: number; title: string; entryPath?: never; pluginId?: never; viewId?: never };
 export type ArtifactTab = TabState & { entryPath: string; title: string; pluginId?: never; viewId?: never };
-export type PanelTab = PluginTab | ArtifactTab | SnapshotTab;
+type NoteTab = TabState & { noteId: string; title: string; entryPath?: never; pluginId?: never; viewId?: never };
+export type PanelTab = PluginTab | ArtifactTab | SnapshotTab | NoteTab;
 
 interface PlaceState {
   open: boolean;
@@ -88,7 +89,8 @@ function placeOf(state: AppState): Place {
   if (state.selectedId) return { key: state.selectedId, hostId, sessionId: state.selectedId, ...agent };
   const { projectId, topic } = state.draft;
   if (topic) return { key: `topic:${topic.mainId}`, hostId, ...agent };
-  return { key: `${hostId}/${projectId ?? ""}`, hostId, ...(projectId && { projectId }) };
+  // 聊笔记时切换项目仍看同一篇，普通新对话的标签不受影响。
+  return { key: `${hostId}/${state.draft.workbenchKey ?? projectId ?? ""}`, hostId, ...(projectId && { projectId }) };
 }
 
 export const usePlace = () => useApp(useShallow(placeOf));
@@ -249,6 +251,13 @@ export function replyFileTarget(state: AppState, sessionId: string, file: Plugin
 }
 
 /** 快照只按当前电脑和产物定位，跨项目打开也不借用会话工作目录。 */
+export function openNotePanel(hostId: string, noteId: string, title: string) {
+  const place = currentPlace();
+  if (hostId !== place.hostId) return;
+  const existing = usePanels.getState().places[place.key]?.tabs.find(tab => "noteId" in tab && tab.noteId === noteId);
+  showTab(place.key, existing ?? { id: crypto.randomUUID(), noteId, title });
+}
+
 export function openSnapshot(hostId: string, artifactId: string, title: string, version?: number) {
   const place = currentPlace();
   if (hostId !== place.hostId) return;

@@ -11,6 +11,7 @@ import { errorText, openPlugins, setPluginEnabled } from "@/state/actions";
 import { missing, openArtifactSource, panelContext, placeSession, type ArtifactTab, type PanelTab, type Place, type PluginTab } from "@/state/panels";
 import { canTogglePlugin, sessionProject, useApp } from "@/state/store";
 import { ArtifactFrame, ArtifactPanel } from "./artifact-panel";
+import { NotePanel } from "./note-reader";
 import { NativeView } from "./native-view";
 import { PanelNote } from "./panel-note";
 import { WebPanel } from "./web-panel";
@@ -54,6 +55,7 @@ interface PanelProps {
 }
 
 export function PanelBody({ tab, ...props }: PanelProps & { tab: PanelTab }) {
+  if ("noteId" in tab) return <NotePanel hostId={props.place.hostId} noteId={tab.noteId} />;
   if ("artifactId" in tab) return <ArtifactPanel hostId={props.place.hostId} artifactId={tab.artifactId}
     title={tab.title} version={tab.version} />;
   return tab.entryPath !== undefined ? <FilePanel tab={tab} place={props.place} /> : <PluginBody tab={tab} {...props} />;

@@ -401,6 +401,20 @@ describe("跨机能力协商", () => {
     client.stop();
   });
 
+  it("待办和笔记引用独立协商 workbench，只有产物能力不能发", async () => {
+    for (const features of [{ artifacts: true }, { workbench: true }]) {
+      const daemon = new MockDaemon({ features });
+      const { client } = await connect(daemon);
+      const sessionId = daemon.createSession("p", "rt").id;
+      daemon.setTodo("t", { id: "t", title: "T", status: "pending", sessions: [], createdAt: 1, updatedAt: 1 });
+      const send = client.request({ type: "SendTurn", sessionId, text: "",
+        resourceReferences: [{ pluginId: "workbench", kind: "todo", id: "t", title: "T", start: true }] });
+      const result = await send.catch(error => error.error);
+      expect(result).toMatchObject(features.workbench ? { type: "Turn" } : { code: "PeerUnsupported" });
+      client.stop();
+    }
+  });
+
   it("Hello 声明全部能力，按 Welcome 取交集；旧 daemon 缺省时全部关闭且不试发配对命令", async () => {
     const old = new MockDaemon();
     const { client } = await connect(old);
