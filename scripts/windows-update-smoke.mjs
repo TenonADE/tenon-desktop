@@ -21,6 +21,10 @@ const original = "0.0.0+111111111111";
 const installer = resolve("dist/Tenon-" + version + "-windows-x64.exe");
 const windows = { name: "Tenon-windows-x64.exe", size: statSync(installer).size, sha256: hash("sha256", readFileSync(installer)) };
 const stage = () => readdirSync(root).find(name => /^\.tenon-win-[a-zA-Z0-9]{6}$/.test(name));
+const files = () => {
+  const current = stage();
+  return current ? readdirSync(join(root, current)) : [];
+};
 const shell = (script) => execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
   "$p = Get-Process -Name Tenon -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:TENON_TEST_EXE }; " + script],
   { encoding: "utf8", env: { ...env, TENON_TEST_EXE: exe } }).trim();
@@ -49,15 +53,30 @@ async function attempt(rollback) {
     return window.tenon.updates({ action: "check" });
   });
   assert.ok(state.newer && state.latest === version, JSON.stringify(state));
-  const closed = app.waitForEvent("close", { timeout: 90000 });
-  const result = await page.evaluate(v => window.tenon.updates({ action: "app", version: v }), version).catch(() => undefined);
+  // Windows 下 Playwright 通过 cmd 启动 Electron，子进程持有管道时 close 会晚于主进程退出。
+  // 核对真正的 Electron PID 和换包事务，不等待整个进程树关闭。
+  const pid = await app.evaluate(() => process.pid);
+  console.log("Starting Windows update from PID", pid, rollback ? "(rollback)" : "(success)");
+  const result = await page.evaluate(v => window.tenon.updates({ action: "app", version: v }), version).catch(error => {
+    if (!/closed|destroyed/i.test(error.message)) throw error;
+  });
   assert.equal(result?.error, undefined);
-  await closed;
+  console.log("Update handed off", files());
+  for (let i = 0; i < 300; i++) {
+    try { process.kill(pid, 0); }
+    catch (error) { if (error.code === "ESRCH") break; throw error; }
+    await delay(100);
+  }
+  assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
   const recovery = "(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce' -ErrorAction SilentlyContinue).TenonUpdateRecovery";
-  for (let i = 0; i < 100 && stage() && !existsSync(join(root, stage() ?? "", "previous")); i++) await delay(100);
+  for (let i = 0; i < 150 && stage() && !files().includes("previous"); i++) await delay(100);
+  console.log("Previous version and recovery state", files());
   assert.match(shell(recovery), /windows-update\.exe" --recover "/i);
-  for (let i = 0; i < 600 && stage(); i++) await delay(500);
-  assert.ok(!stage(), "The updater did not finish");
+  for (let i = 0; i < 600 && stage(); i++) {
+    if (i % 60 === 0) console.log("Waiting for installer", files());
+    await delay(500);
+  }
+  assert.ok(!stage(), "The updater did not finish: " + files().join(", "));
   assert.equal(shell(recovery), "");
   assert.equal(JSON.parse(readFileSync(pkg)).version, rollback ? original : data.version);
   assert.ok(shell("$p.Id"), "The application did not restart");

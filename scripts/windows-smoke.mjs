@@ -8,7 +8,9 @@ import { gunzipSync } from "node:zlib";
 import { join, dirname, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { _electron } from "@playwright/test";
+import { decodeMessage } from "@tenonade/protocol";
 import { windowsPipe } from "@tenonade/protocol/connection";
+import { TRANSPORT_PORT_MESSAGE } from "../src/shared/bridge.ts";
 
 const [exe, version] = process.argv.slice(2);
 assert.equal(process.platform, "win32");
@@ -17,10 +19,73 @@ const home = mkdtempSync(join(tmpdir(), "Tenon Windows 验证 "));
 const env = { ...process.env, TENON_HOME: home, TENON_MOCK: "0" };
 const daemon = join(dirname(exe), "resources/daemon");
 const entry = join(daemon, "dist/cli.js");
+const { Client } = await import(pathToFileURL(join(daemon, "dist/api/client.js")).href);
 const node = { env: { ...env, ELECTRON_RUN_AS_NODE: "1" }, encoding: "utf8", timeout: 70000, windowsHide: true };
 function cli(...args) {
   console.log("Calling", args.slice(0, 2).join(" "));
   return JSON.parse(execFileSync(exe, [entry, ...args], node));
+}
+// 只改一次性测试发行版。通过安装版的 MessagePort 发请求，覆盖 Windows → WSL2 的真正数据通道。
+async function checkWsl(page) {
+  const distro = process.env.TENON_WSL_TEST;
+  assert.equal(distro, "TenonTest");
+  assert.equal(process.env.RUNNER_ENVIRONMENT, "github-hosted");
+  const linux = script => execFileSync("wsl.exe", ["-d", distro, "--cd", "~", "--exec", "/bin/sh", "-c", script], { timeout: 15000 });
+  assert.ok(!(await page.evaluate(() => window.tenon.listHosts())).some(host => host.id.startsWith("wsl:")));
+  await page.getByRole("button", { name: /^(连接 WSL2|Connect to WSL2)$/ }).click();
+  const dialog = page.getByRole("dialog").filter({ hasText: distro });
+  const select = dialog.getByRole("button", { name: /^(安装并连接|Install and connect)$/ });
+  await select.waitFor({ timeout: 15000 });
+  linux("test ! -e .tenon-wsl");
+  await select.click();
+  await dialog.getByRole("alert").filter({ hasText: "Node.js 24" }).waitFor({ timeout: 20000 });
+  linux("test ! -e .tenon-wsl && echo 'export PATH=/opt/bin:$PATH' >> .bashrc && mkdir project");
+  console.log("WSL2 requires the user's Linux Node 24 before writing any files");
+  await select.click();
+  await dialog.waitFor({ state: "hidden", timeout: 60000 });
+  const { id } = (await page.evaluate(() => window.tenon.listHosts())).find(host => host.name === "WSL · " + distro);
+  const port = await page.evaluateHandle(async ({ host, type }) => {
+    const requestId = crypto.randomUUID();
+    const received = Promise.withResolvers();
+    const timeout = setTimeout(() => received.reject(new Error("No WSL2 port")), 15000);
+    function listen(event) {
+      if (event.source !== window || event.data?.type !== type || event.data.requestId !== requestId) return;
+      clearTimeout(timeout);
+      window.removeEventListener("message", listen);
+      received.resolve(event.ports[0]);
+    }
+    window.addEventListener("message", listen);
+    const opened = await window.tenon.openTransport(host, requestId, "direct");
+    if (!opened.ok) throw new Error(opened.error);
+    return received.promise;
+  }, { host: id, type: TRANSPORT_PORT_MESSAGE });
+  const { clientFeatures } = await import(pathToFileURL(join(daemon, "dist/peers/features.js")).href);
+  const client = new Client(message => {
+    port.evaluate((p, line) => p.postMessage(line), JSON.stringify(message)).catch(err => client.disconnected(err));
+  }, () => {}, clientFeatures);
+  await page.exposeFunction("receiveWsl", line => {
+    if (typeof line !== "string") client.disconnected();
+    else client.receive(decodeMessage(JSON.parse(line)));
+  });
+  await port.evaluate(p => { p.onmessage = event => window.receiveWsl(event.data); });
+  const timer = setTimeout(() => client.disconnected(new Error("WSL2 IPC timed out")), 30000);
+  try {
+    await client.hello();
+    assert.equal("wsl:" + client.device.id, id);
+    assert.equal((await client.request({ type: "GetLanStatus" })).enabled, false);
+    assert.equal((await client.request({ type: "GetRelayStatus" })).enabled, false);
+    assert.deepEqual((await client.request({ type: "ListTrustedClients" })).clients, []);
+    const { runtimes } = await client.request({ type: "ListRuntimes" });
+    for (const harness of ["codex", "claude"]) assert.ok(runtimes.some(item => item.harness === harness));
+    const project = await client.request({ type: "AddProject", path: "/home/tester/project" });
+    assert.equal(project.path, "/home/tester/project");
+    console.log("Verified WSL2 handshake, Linux project and agents, LAN and relay off, no trusted clients");
+  } finally {
+    clearTimeout(timer);
+    await port.evaluate(p => p.close());
+    await page.evaluate(host => window.tenon.removeHost(host), id);
+  }
+  assert.ok(!(await page.evaluate(() => window.tenon.listHosts())).some(host => host.id === id));
 }
 async function onboarding(page) {
   const steps = page.getByRole("list", { name: /^(引导步骤|Setup steps)$/ });
@@ -39,6 +104,7 @@ async function onboarding(page) {
     assert.ok(request.ok, JSON.stringify(request));
     assert.equal(readFileSync(join(home, "requested.txt"), "utf8").trim(), command);
   }
+  if (process.env.TENON_WSL_TEST) await checkWsl(page);
   await page.locator("section:visible footer button:enabled").last().click({ timeout: 20000 });
   await page.getByRole("button", { name: /^(下一步|Next)$/ }).click({ timeout: 30000 });
   await page.getByRole("button", { name: /^(进入 Tenon|Enter Tenon)$/ }).click({ timeout: 30000 });
@@ -86,18 +152,6 @@ async function launch(firstOpen = false) {
     console.log("Installed Tenon", version, "daemon", status.version, "pid", status.pid);
     if (firstOpen) {
       await onboarding(page);
-      if (process.env.TENON_WSL_TEST) {
-        const distro = process.env.TENON_WSL_TEST;
-        const before = await page.evaluate(() => window.tenon.listHosts());
-        assert.ok(!before.some(host => host.id.startsWith("wsl:")));
-        const names = await page.evaluate(() => window.tenon.listWsl());
-        assert.ok(names.includes(distro), JSON.stringify(names));
-        const result = await page.evaluate(name => window.tenon.connectWsl(name), distro);
-        assert.ok(result.ok, JSON.stringify(result));
-        await page.getByText("WSL · " + distro, { exact: true }).first().waitFor({ timeout: 30000 });
-        await page.evaluate(id => window.tenon.removeHost(id), result.host.id);
-        console.log("Installed desktop connected to the selected WSL2 distribution");
-      }
       const client = await page.evaluate(() => window.tenon.feedbackClient());
       assert.equal(client.platform, "windows");
       assert.equal(client.version, version);
@@ -147,7 +201,6 @@ try {
   env.npm_config_offline = "true";
   env.npm_config_prefix = cliRoot;
   const first = await launch(true);
-  const { Client } = await import(pathToFileURL(join(daemon, "dist/api/client.js")).href);
   const local = await Client.connect(windowsPipe(home));
   try {
     const { runtimes } = await local.request({ type: "ListRuntimes" });
