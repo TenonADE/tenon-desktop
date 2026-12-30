@@ -15,7 +15,7 @@ export function ShapePicker({ value, onChange, children }: {
     <div role="group" aria-label={t("project.shape")} className={`${section} flex items-center gap-3`}>
       <span className="shrink-0 font-semibold">{t("project.shape")}</span>
       <div className="grid flex-1 grid-cols-3 gap-2">
-        {(["circle", "roundedSquare", "hexagon"] as const).map(shape => (
+        {(["circle", "roundedSquare", "octagon"] as const).map(shape => (
           <button key={shape} type="button" aria-pressed={value === shape} onClick={() => onChange(shape)}
             className="flex min-h-12 items-center justify-center gap-1.5 rounded-md bg-sunken px-1 py-1 text-meta outline-none enabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus aria-pressed:bg-selected aria-pressed:font-semibold aria-pressed:text-link aria-pressed:inset-ring-2 aria-pressed:inset-ring-link">
             {children(shape)}

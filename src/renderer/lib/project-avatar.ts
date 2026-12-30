@@ -3,9 +3,13 @@
 import type { ProjectImageBackground, ProjectLetterColor } from "@tenonade/protocol";
 import { graphemes } from "./text";
 
-// 100 × 100 视框内的正六边形，上下为顶点。图标和文字共用同一组坐标。
-const dx = 25 * Math.sqrt(3);
-export const HEXAGON = [[50, 0], [50 + dx, 25], [50 + dx, 75], [50, 100], [50 - dx, 75], [50 - dx, 25]] as const;
+// 从正方形四角各切去边长的 1 / (2 + √2)，使斜边和水平边等长。图标和文字共用坐标。
+const cut = 100 / (2 + Math.SQRT2);
+const far = 100 - cut;
+export const OCTAGON = [
+  [cut, 0], [far, 0], [100, cut], [100, far],
+  [far, 100], [cut, 100], [0, far], [0, cut],
+] as const;
 
 /** 顺序不能改，自动分配按序号取。 */
 export const AVATAR_COLORS: readonly ProjectLetterColor[] = ["blue", "indigo", "pink", "violet", "teal", "green", "olive", "slate"];

@@ -3,7 +3,7 @@ import type { DisplayIcon, Project, ProjectAvatarShape, ProjectLetterColor } fro
 import type { CSSProperties } from "react";
 import { ChatCircleIcon, MapPinIcon } from "@/components/ui/icons.gen";
 import { t, useT } from "@/i18n";
-import { avatarColor, avatarGradient, HEXAGON, imageFill, initials } from "@/lib/project-avatar";
+import { avatarColor, avatarGradient, OCTAGON, imageFill, initials } from "@/lib/project-avatar";
 import { graphemes } from "@/lib/text";
 import { cn } from "@/lib/cn";
 import { LOCAL_HOST, peerHostId, useApp } from "@/state/store";
@@ -53,16 +53,16 @@ export function HostPlace({ hostId, name, rest, className }: { hostId: string | 
   );
 }
 
-const hexPoints = HEXAGON.join(" ");
-const hexClip = `polygon(${HEXAGON.map(([x, y]) => `${x}% ${y}%`).join(", ")})`;
+const octagonPoints = OCTAGON.join(" ");
+const octagonClip = `polygon(${OCTAGON.map(([x, y]) => `${x}% ${y}%`).join(", ")})`;
 
-// SVG 保留小于一个像素的描边。缩进半个线宽，正六边形按顶点处的外扩量缩进。
+// SVG 保留小于一个像素的描边。三种形状的轮廓都向内缩进半个线宽。
 function IconBackground({ shape }: { shape: ProjectAvatarShape }) {
-  const side = `calc(100% - var(--tn-avatar-outline-width) * ${shape === "hexagon" ? 2 / Math.sqrt(3) : 1})`;
+  const side = "calc(100% - var(--tn-avatar-outline-width))";
   return (
     <svg className="absolute" viewBox="0 0 100 100" style={{ width: side, height: side }} fill="var(--tn-surface-field)"
       stroke="var(--tn-avatar-outline)" strokeWidth="var(--tn-avatar-outline-width)" strokeOpacity="var(--tn-avatar-outline-opacity)">
-      {shape === "hexagon" ? <polygon points={hexPoints} vectorEffect="non-scaling-stroke" />
+      {shape === "octagon" ? <polygon points={octagonPoints} vectorEffect="non-scaling-stroke" />
         : shape === "roundedSquare" ? <rect width="100" height="100" rx="20.5" vectorEffect="non-scaling-stroke" />
         : <circle cx="50" cy="50" r="50" vectorEffect="non-scaling-stroke" />}
     </svg>
@@ -88,7 +88,7 @@ export function AvatarFace({ name, color, icon, avatar, avatarShape, image, imag
         !object && (picture && product ? "rounded-[28%]" : shape === "roundedSquare" ? "rounded-[20.5%]" : shape === "circle" && "rounded-full"))}
       style={{
         width: size, height: size, fontSize: `calc(${size} * ${scale})`,
-        clipPath: !object && shape === "hexagon" ? hexClip : undefined,
+        clipPath: !object && shape === "octagon" ? octagonClip : undefined,
         background: picture ? imageFill(product ? undefined : imageBackground) : object ? undefined
           : emoji ? `var(--tn-avatar-${color}-tint)` : avatarGradient(color), ...style,
       }}

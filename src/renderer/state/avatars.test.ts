@@ -248,9 +248,9 @@ it("只换项目形状时不改变图标，切到图片再切回文字时保留�
   await start(undefined, { displaySettings: true, projectAvatars: true, projectSetup: true, projectDirectories: true });
   const icon = { type: "builtin", name: "folder" } as const;
   await updateDisplay(LOCAL_HOST, "p", { icon });
-  await updateDisplay(LOCAL_HOST, "p", { avatarShape: "hexagon" });
-  expect(project()).toMatchObject({ icon, avatarShape: "hexagon" });
+  await updateDisplay(LOCAL_HOST, "p", { avatarShape: "octagon" });
+  expect(project()).toMatchObject({ icon, avatarShape: "octagon" });
   await updateDisplay(LOCAL_HOST, "p", { avatar: { type: "image", data: PNG } });
   await updateDisplay(LOCAL_HOST, "p", { avatarSource: "initials" });
-  expect(project()).toMatchObject({ avatarSource: "initials", avatarShape: "hexagon" });
+  expect(project()).toMatchObject({ avatarSource: "initials", avatarShape: "octagon" });
 });

@@ -58,7 +58,7 @@ it("图片衬底只在上传的头像上生效，自动识别的产品图标保�
 });
 
 it("形状只改变文字和内置图标的底，上传图片、产品图标和旧表情沿用自己的外观", () => {
-  const props = { name: "Tenon", color: "teal", size: "30px", avatarShape: "hexagon" } as const;
+  const props = { name: "Tenon", color: "teal", size: "30px", avatarShape: "octagon" } as const;
   const icon = { type: "builtin", name: "folder" } as const;
   expect(renderToStaticMarkup(<AvatarFace {...props} icon={icon} />)).toContain("<polygon");
   expect(renderToStaticMarkup(<AvatarFace {...props} />)).toContain("clip-path:polygon");
@@ -80,7 +80,7 @@ it("工作树合在一行时，对话头像仍用自己项目的形状", ({ onTe
   const projects: Project[] = ["main", "tree"].map((id) => ({
     type: "Project", id, deviceId: "d", name: id, path: `/${id}/app`,
     repository: { id: "repo", root: `/${id}`, worktree: id === "tree" },
-    icon: { type: "builtin", name: "stack-python" }, avatarShape: id === "tree" ? "hexagon" : "circle",
+    icon: { type: "builtin", name: "stack-python" }, avatarShape: id === "tree" ? "octagon" : "circle",
   }));
   state.hosts = { local: { ...hosts.local, projects } };
   const face = (projectId: string) => {
