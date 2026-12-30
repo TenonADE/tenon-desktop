@@ -1,6 +1,6 @@
 import type { Session } from "@tenonade/protocol";
 import { expect, it } from "vitest";
-import { editMentions, mentionAt, mentionable } from "./session-mentions";
+import { editMentions, inputMarks, mentionAt, mentionable } from "./session-mentions";
 
 const query = (text: string) => mentionAt(text, text.length)?.query;
 
@@ -22,12 +22,27 @@ it("候选去掉子代理和没说过话的，当前项目在前，再按最近�
   expect(mentionable(list).map(({ id }) => id)).toEqual(["other-new", "here-new", "topic", "here-old"]);
 });
 
-it("删掉同名对话中的一个，只保留光标另一侧的引用", () => {
-  const local = { id: "a", title: "同名" };
-  const remote = { id: "b", title: "同名", peerId: "other" };
-  expect(editMentions("@同名", [local, remote], 0)).toEqual([remote]);
-  expect(editMentions("@同名", [local, remote], 3)).toEqual([local]);
-  expect(editMentions("@同名 和 @同名 ", [remote], 0, local)).toEqual([local, remote]);
-  expect(editMentions("@同名 和 @同名 ", [local], 6, remote)).toEqual([local, remote]);
-  expect(editMentions("都取消", [local, remote], 3)).toEqual([]);
+it("按选中的位置保留同名对话，包括后选的引用插在前面的情况", () => {
+  const first = { id: "a", title: "同名", start: 0 };
+  const second = { id: "b", title: "同名", peerId: "other", start: 3 };
+  const refs = [second, first];
+  expect(editMentions("@同名@同名", refs, "@同名", 0)).toEqual([{ ...second, start: 0 }]);
+  expect(editMentions("@同名@同名", refs, "@同名", 3)).toEqual([first]);
+  expect(editMentions("@同名@同名", refs, "都取消", 3)).toEqual([]);
+});
+
+it("只标选中的位置，删除后不把引用转给手打的同名前缀", () => {
+  const login = { id: "one", title: "登录", start: 0 };
+  const text = "@登录 @登录重构";
+  expect(inputMarks(text, [login])).toEqual([{ title: "登录", start: 0, end: 3 }]);
+  expect(editMentions(text, [login], "@登录重构", 0)).toEqual([]);
+  expect(editMentions(text, [login], "看 " + text, 2)).toEqual([{ ...login, start: 2 }]);
+  expect(editMentions(text, [login], "@登 @登录重构", 2)).toEqual([]);
+});
+
+it("旧草稿保留唯一的引用，同名引用删一处时不猜剩余的 ID", () => {
+  const old = [{ id: "local", title: "同名" }, { id: "remote", title: "同名", peerId: "p" }];
+  expect(editMentions("@同名 @同名", old, "@同名", 0)).toEqual([]);
+  expect(editMentions("@同名 @同名", old, "看@同名 @同名", 1)).toEqual(old);
+  expect(editMentions("@同名", [old[0]!], "看@同名", 1)).toEqual([{ ...old[0], start: 1 }]);
 });

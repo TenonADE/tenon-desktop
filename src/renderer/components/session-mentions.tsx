@@ -34,18 +34,39 @@ export function mentionAt(text: string, caret: number) {
   if (!/^\s|[\r\n。！？!?]|\.(\s|$)/.test(query) && query.length <= 120) return { start, caret, query };
 }
 
-/** 同名引用按正文顺序记。新增时按插入位置排，删除时从光标所在处移除对应的 ID。 */
-export function editMentions(text: string, selected: Mention[], caret: number, picked?: Mention) {
-  const names = new Set(selected.map(m => m.title));
-  if (picked) names.add(picked.title);
-  const marks = mentionRanges(text, [...names]);
-  return [...names].flatMap(title => {
-    const hits = marks.filter(mark => mark.title === title);
-    const refs = selected.filter(m => m.title === title);
-    const before = hits.filter(mark => mark.start < caret).length;
-    if (picked?.title === title) refs.splice(before, 0, picked);
-    if (refs.length > hits.length) refs.splice(before, refs.length - hits.length);
-    return refs;
+/** 只标出从候选里选中的那一处。旧草稿才需要按标题定位。 */
+export function inputMarks(text: string, mentions: Mention[]) {
+  const marks = mentions.flatMap(({ title, start }) =>
+    start !== undefined && text.startsWith("@" + title, start) ? [{ title, start, end: start + title.length + 1 }] : []);
+  const legacy = mentions.filter(m => m.start === undefined);
+  if (legacy.length) {
+    const hits = mentionRanges(text, mentions.map(m => m.title));
+    marks.push(...hits.filter(hit => legacy.some(m => m.title === hit.title) && !marks.some(m => m.start === hit.start)));
+  }
+  return marks;
+}
+
+/** 编辑后，光标后方的原文随长度差移动。被改掉的引用不能转给别处手打的同名文字。 */
+export function editMentions(before: string, selected: Mention[], text: string, caret: number) {
+  const delta = text.length - before.length;
+  const moved = (start: number, title: string) => {
+    if (start >= caret - delta) start += delta;
+    else if (start + title.length + 1 > caret) return;
+    return text.startsWith("@" + title, start) ? start : undefined;
+  };
+  const marks = selected.some(m => m.start === undefined) ? inputMarks(before, selected) : [];
+  return selected.flatMap(ref => {
+    let start = ref.start;
+    if (start === undefined) {
+      const hits = marks.filter(m => m.title === ref.title);
+      // 旧版只记选择顺序。同名引用被删时无法确定留下的是哪个，保留文字供重新选择。
+      if (hits.length !== 1 || selected.some(m => m !== ref && m.title === ref.title)) {
+        return hits.length && hits.every(m => moved(m.start, m.title) !== undefined) ? [ref] : [];
+      }
+      start = hits[0]!.start;
+    }
+    const at = moved(start, ref.title);
+    return at === undefined ? [] : [{ ...ref, start: at }];
   });
 }
 
@@ -152,7 +173,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   useLayoutEffect(() => {
     const field = ref.current;
     if (!field || !text || !mentions.length) return;
-    const ranges = mentionRanges(field.value, mentions.map(m => m.title))
+    const ranges = inputMarks(field.value, mentions)
       .map(({ start, end }) => field.createValueRange(start, end));
     const highlight = new Highlight(...ranges);
     CSS.highlights.set("mention", highlight);
@@ -163,15 +184,18 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   }, [text, mentions]);
 
   const change = (value: string, caret: number, picked?: Mention) => {
-    setInput(key, { text: value, mentions: editMentions(value, mentions, caret, picked), ...(attachments && { attachments }) });
+    const next = editMentions(text, mentions, value, caret);
+    if (picked) next.push({ ...picked, start: lookup!.start });
+    setInput(key, { text: value, mentions: next, ...(attachments && { attachments }) });
+    return next;
   };
-  function search(value: string, caret: number) {
+  function search(value: string, caret: number, refs = mentions) {
     checked.current = caret;
     const command = inputCommands ? commandAt(value, caret) : undefined;
     const mention = enabled && !command ? mentionAt(value, caret) : undefined;
     // 刚打出 @ 是新的一次查找。
     if (!mention?.query || dismissed.current?.key !== key || dismissed.current.start !== mention.start) dismissed.current = undefined;
-    const selected = mention && mentions.some((m) => value.slice(mention.start).startsWith("@" + m.title));
+    const selected = mention && inputMarks(value, refs).some(m => m.start === mention.start);
     setLookup(command ? { ...command, kind: "command", key } : mention && !selected && !dismissed.current ? { ...mention, kind: "mention", key } : undefined);
     setChosen(undefined);
   }
@@ -187,7 +211,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   /** 把正在查找的那一段换成选中的内容。 */
   function fill(value: string, picked?: Mention) {
     const before = text.slice(0, lookup!.start) + value + " ";
-    change(before + text.slice(lookup!.caret).replace(/^ /, ""), lookup!.start, picked);
+    change(before + text.slice(lookup!.caret).replace(/^ /, ""), before.length, picked);
     setLookup(undefined);
     focus(before.length);
   }
@@ -349,8 +373,8 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
         const caret = ref.current?.selectionStart ?? text.length;
         const start = text.slice(0, caret) + (caret && !/\s$/.test(text.slice(0, caret)) ? " @" : "@");
         const value = start + text.slice(ref.current?.selectionEnd ?? caret);
-        change(value, start.length);
-        search(value, start.length);
+        const next = change(value, start.length);
+        search(value, start.length, next);
         focus(start.length);
       }}><AtIcon /></ToolButton>
     </Tooltip>
@@ -360,8 +384,8 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
     "aria-controls": open ? "lookup" : undefined,
     "aria-activedescendant": open && options.length ? "lookup-" + current : undefined,
     onChange: ({ currentTarget: el }: React.ChangeEvent<HTMLTextAreaElement>) => {
-      change(el.value, el.selectionStart);
-      search(el.value, el.selectionStart);
+      const next = change(el.value, el.selectionStart);
+      search(el.value, el.selectionStart, next);
     },
     onKeyUp: ({ currentTarget: el }: KeyboardEvent<HTMLTextAreaElement>) => {
       if (el.selectionStart !== checked.current) search(el.value, el.selectionStart);
