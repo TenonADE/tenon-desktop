@@ -1,5 +1,5 @@
 import type { TodoQuadrant, TodoStatus, TodoSummary } from "@tenonade/protocol";
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup, DialogTrigger } from "@/components/ui/dialog";
 import { fieldClass, inputClass } from "@/components/ui/field";
@@ -12,23 +12,29 @@ import { cn } from "@/lib/cn";
 import { errorText, newDraft } from "@/state/actions";
 import { clientFor } from "@/state/connections";
 import { LOCAL_HOST, type HostState } from "@/state/store";
-import { changeDestination, deliverTodo, discardQueuedTodo, todosOnline, updateTodo, useDeliveries, type QueuedTodo } from "@/state/workbench";
+import { changeDestination, deliver, discardQueued, openNote, todoParts, todosOnline, updateTodo, useDeliveries, type QueuedItem } from "@/state/workbench";
 import { hostOptions, ProjectPicker, QuadrantMark, QuadrantPicker, quadrants } from "./todo-input";
 
 export interface TodoRow {
   host?: HostState;
   todo: TodoSummary;
-  queued?: QueuedTodo;
+  queued?: QueuedItem;
 }
 
 const rowKey = ({ host, queued, todo }: TodoRow) => JSON.stringify([host?.id ?? queued?.hostId, todo.id]);
 
-function Links({ text }: { text: string }) {
-  return text.split(/(https?:\/\/[^\s<>"，。；！？、（）]+|(?<![\w@.])(?:[\w-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#][^\s<>"，。；！？、（）]*)?)/gi).map((part, i) => {
-    if (i % 2 === 0) return part;
-    const link = part.replace(/[.,;:!?)\]]+$/, "");
+export const SaveTodoLink = createContext<((host: HostState, todo: TodoSummary, text: string) => void) | undefined>(undefined);
+
+function Links({ text, row }: { text: string; row?: TodoRow }) {
+  const t = useT();
+  const start = useContext(SaveTodoLink);
+  return todoParts(text).map(({ part, link }, i) => {
+    if (!link) return part;
     return <span key={i}><a className="relative z-10 text-link hover:underline" href={/^https?:/i.test(link) ? link : "https://" + link}
-      target="_blank" rel="noreferrer">{link}</a>{part.slice(link.length)}</span>;
+      target="_blank" rel="noreferrer">{link}</a>{part.slice(link.length)}
+      {row?.host && start && <button type="button" className="relative z-10 ml-2 text-meta font-medium text-link hover:underline"
+        onClick={() => start(row.host!, row.todo, link)}>{t("notes.saveLink")}</button>}
+    </span>;
   });
 }
 
@@ -42,7 +48,7 @@ function DeleteTodo({ row, disabled }: { row: TodoRow; disabled: boolean }) {
   const { host, todo, queued } = row;
   async function remove() {
     try {
-      if (queued) discardQueuedTodo(todo.id);
+      if (queued) discardQueued(todo.id);
       else await clientFor(host!.id).request({ type: "DeleteTodo", todoId: todo.id });
     } catch (error) {
       toastError(t("workbench.deleteFailed"), errorText(error));
@@ -66,7 +72,7 @@ function Delivery({ row, targets }: { row: TodoRow; targets: HostState[] }) {
   const others = targets.filter(h => h.id !== host?.id);
   return <div className="flex flex-wrap items-center gap-2">
     {delivery && <p className="w-full wrap-anywhere text-status-error">{delivery}</p>}
-    {todosOnline(host) && <Button size="sm" disabled={delivery === null} onClick={() => void deliverTodo(todo.id)}>{t("common.retry")}</Button>}
+    {todosOnline(host) && <Button size="sm" disabled={delivery === null} onClick={() => void deliver(todo.id)}>{t("common.retry")}</Button>}
     {!!others.length && <Select options={hostOptions(others)} value={undefined} placeholder={t("workbench.move")}
       label={t("workbench.move")} disabled={delivery === null} className="h-button-sm text-meta"
       onChange={id => changeDestination(todo.id, others.find(h => h.id === id)!)} />}
@@ -111,7 +117,10 @@ function TodoItem({ row, targets, grid, cell }: { row: TodoRow; targets: HostSta
     .format(new Date(todo.dueDate + "T00:00:00")) });
   const status = queued ? t("workbench.unsent") : !editable ? t("workbench.offline") : undefined;
   const meta = [status, !host && t("workbench.removed"), grid && todo.status === "inProgress" && t("workbench.inProgress"),
-    !open && todo.note?.title, due].filter(Boolean).join(" · ");
+    due].filter(Boolean).join(" · ");
+  const noteLink = todo.note && host && <button type="button" className="relative z-10 max-w-full truncate text-left text-meta text-link hover:underline"
+    onClick={() => openNote(host.id, todo.note!.id)}>{todo.note.title}</button>;
+  const linkRow = open && editable && !editing ? row : undefined;
   function change(patch: Parameters<typeof updateTodo>[2]) {
     void updateTodo(host!.id, todo.id, patch).catch(error => toastError(t("workbench.saveFailed"), errorText(error)));
   }
@@ -129,8 +138,9 @@ function TodoItem({ row, targets, grid, cell }: { row: TodoRow; targets: HostSta
       <div className="relative min-w-0 flex-1">
         <button type="button" aria-expanded={open} aria-label={todo.title} className="absolute inset-0 rounded-sm focus-visible:ring-2 focus-visible:ring-focus"
           onClick={() => { setOpen(!open); setEditing(false); }} />
-        <p className={cn("wrap-anywhere whitespace-pre-wrap", done && "text-fg-muted line-through", open && "font-semibold")}><Links text={todo.title} /></p>
-        {(meta || queued || host?.id !== LOCAL_HOST) && <div className="mt-0.5 flex flex-wrap items-center gap-1 text-meta text-fg-muted">
+        <p className={cn("wrap-anywhere whitespace-pre-wrap", done && "text-fg-muted line-through", open && "font-semibold")}><Links text={todo.title} row={linkRow} /></p>
+        {(meta || (!open && noteLink) || queued || host?.id !== LOCAL_HOST) && <div className="mt-0.5 flex flex-wrap items-center gap-1 text-meta text-fg-muted">
+          {!open && noteLink}
           {meta && <span>{meta}</span>}
           {(queued || host?.id !== LOCAL_HOST) && <><span className="truncate">{host?.name ?? queued?.name}</span><LocalMark hostId={host?.id} /></>}
         </div>}
@@ -145,8 +155,8 @@ function TodoItem({ row, targets, grid, cell }: { row: TodoRow; targets: HostSta
     </div>
     {open && <div className="flex flex-col gap-2 px-3 pb-3 pl-9 text-meta text-fg-muted">
       {editable && editing ? <EditText host={host!} todo={todo} close={() => setEditing(false)} />
-        : todo.description && <p className="selectable text-ui wrap-anywhere whitespace-pre-wrap"><Links text={todo.description} /></p>}
-      {todo.note && <span>{todo.note.title}</span>}
+        : todo.description && <p className="selectable text-ui wrap-anywhere whitespace-pre-wrap"><Links text={todo.description} row={linkRow} /></p>}
+      {noteLink}
       {queued && <Delivery row={row} targets={targets} />}
       {!editable && <span>{[project?.name ?? todo.projectId, todo.quadrant && t(`workbench.${todo.quadrant}`)].filter(Boolean).join(" · ")}</span>}
       {editable && !editing && <>
@@ -170,16 +180,20 @@ function TodoItem({ row, targets, grid, cell }: { row: TodoRow; targets: HostSta
 
 interface ListProps { rows: TodoRow[]; targets: HostState[] }
 
-export function TodoList({ rows, targets, grid }: ListProps & { grid: boolean }) {
+export function TodoList({ rows, targets, grid, reading }: ListProps & { grid: boolean; reading?: { hostId: string; noteId: string } }) {
   const t = useT();
   const [completed, setCompleted] = useState(false);
-  const groups: (TodoStatus | "unassigned")[] = grid ? ["unassigned"] : ["inProgress", "pending", "completed"];
+  const related = ({ todo, host }: TodoRow) => !!reading && host?.id === reading.hostId && todo.note?.id === reading.noteId;
+  const groups: (TodoStatus | "unassigned" | "related")[] = grid ? ["unassigned"] : ["related", "inProgress", "pending", "completed"];
   return <div className="quiet-scroll min-h-0 flex-1 overflow-y-auto px-1">
     {!grid && !rows.length && <p className="p-3 text-meta text-fg-muted">{t("workbench.empty")}</p>}
     {groups.map(group => {
-      const items = rows.filter(({ todo }) => group === "unassigned" ? !todo.quadrant && todo.status !== "completed" : todo.status === group);
+      const items = group === "related" ? rows.filter(related) : rows.filter(row => !related(row) &&
+        (group === "unassigned" ? !row.todo.quadrant && row.todo.status !== "completed" : row.todo.status === group));
       if (!items.length && !grid) return null;
-      const label = <>{t(`workbench.${group}`)} <span className="text-meta font-normal text-fg-muted">{items.length}</span></>;
+      const done = items.filter(row => row.todo.status === "completed").length;
+      const label = <>{t(`workbench.${group}`)} <span className="text-meta font-normal text-fg-muted">
+        {group === "related" ? t("notes.counts", { open: items.length - done, done }) : items.length}</span></>;
       return <section className="mb-3.5" key={group}>
         <h3 className="px-3 pb-1.5 text-ui font-medium text-fg-muted">
           {group === "completed" ? <button type="button" className="flex items-center gap-1.5" aria-expanded={completed}

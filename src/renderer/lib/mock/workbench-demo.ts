@@ -1,10 +1,52 @@
-import type { TodoSummary } from "@tenonade/protocol";
+import photo from "./domo-photo.jpg?inline";
+import { decodeBytes } from "../attachments";
+import type { NoteDetail, NoteSummary, TodoSummary } from "@tenonade/protocol";
 import type { MockDaemon } from "./mock-daemon";
+
+export const notePhoto = decodeBytes(photo.slice(photo.indexOf(",") + 1));
+
+export function noteSummary({ markdown, ...note }: NoteDetail): NoteSummary {
+  const body = markdown.startsWith(note.title + "\n") ? markdown.slice(note.title.length + 1) : markdown;
+  return { ...note, summary: note.summary ?? (markdown ? Array.from(body).slice(0, 300).join("") : undefined) };
+}
+
+export function demoArticle(id: string, url: string, at: number): NoteDetail {
+  const { hostname, pathname } = new URL(url);
+  const startup = pathname === "/startup";
+  const coverPath = pathname === "/plain" ? undefined : "images/cover.jpg";
+  const title = startup ? "把启动时间从 3 秒压到 400 毫秒" : "长任务怎么不跑偏";
+  const summary = startup ? "六次改动，每次只动一处并重新测量。" : "一个任务跑几个小时，中间断过一次网，Agent 往往会从头再来，或者接着一个已经过期的判断往下做。";
+  const text = startup ? "## 先测首屏\n\n把网络和磁盘读取分开计时，再决定先优化哪一项。" :
+    "## 每一步都留一句结论\n\n只记三件事：**做完了什么、依据是什么、下一步是什么**。恢复时先读这三行，再去看代码。\n\n## 恢复之前先核对现场\n\n断开的这段时间里，仓库可能被别人改过。先看一眼有没有新的提交，再决定接着做还是重新来。";
+  const markdown = summary + (coverPath ? "\n\n![示例照片](" + coverPath + ")" : "") + "\n\n" + text;
+  return { id, title, kind: "article", url, site: hostname, author: "示例作者", publishedDate: "2026-12-28", summary, markdown, coverPath,
+    imageCount: coverPath ? 1 : 0, totalBytes: new TextEncoder().encode(markdown).length + (coverPath ? notePhoto.length : 0),
+    projects: [], sessions: [], createdAt: at, updatedAt: at };
+}
 
 export function seedWorkbench(local: MockDaemon, macbook: MockDaemon) {
   const now = Date.now();
   const tenon = { projectId: "p-tenon" };
-  const note = { id: "long", title: "长任务怎么不跑偏" };
+  const project = { ...tenon, deviceId: "dev-local", name: "tenon" };
+  const article = demoArticle("long", "https://x.com/example/status/1", now);
+  const note = { id: article.id, title: article.title };
+  const sessionTitle = "断线后怎么接着做";
+  const session = local.createSession(tenon.projectId, "rt-codex", { title: sessionTitle });
+  local.startRun(session.id);
+  const { turn } = local.startTurn(session.id, "把这篇存成笔记", undefined, false);
+  local.append(session.id, { type: "ItemAdded", item: { type: "noteSaved", id: "saved-long", turnId: turn.id, status: "completed",
+    noteId: note.id, title: note.title, projects: [project] } });
+  local.endTurn(session.id, turn.id, "completed");
+  local.setNote(note.id, { ...article, projects: [project], sessions: [{ deviceId: project.deviceId, sessionId: session.id, title: sessionTitle, usedAt: now }] });
+  local.setNote("startup", demoArticle("startup", "https://example.com/startup", now - 500_000));
+  for (const [id, title, markdown, minutes] of [
+    ["release", "发布前要手动确认的几件事", "- 旧版升级一次，看数据还在不在\n- 关掉网络再打开，看能不能接上\n- 手机扫码配对一次", 4],
+    ["record", "小团队怎么写决策记录", "只写结论、理由和被否掉的做法。半年后回头看，最有用的是被否掉的那几条。", 17],
+  ] as const) {
+    const at = now - minutes * 60_000;
+    local.setNote(id, { id, title, kind: "markdown", markdown, imageCount: 0, totalBytes: new TextEncoder().encode(markdown).length,
+      projects: [project], sessions: [], createdAt: at, updatedAt: at });
+  }
   const items: (Partial<TodoSummary> & { title: string })[] = [
     { title: "安卓返回手势会直接退出应用", status: "inProgress", quadrant: "importantUrgent", ...tenon },
     { title: "用量页想看一周的趋势，最好能按项目分开" },

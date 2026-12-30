@@ -1,5 +1,6 @@
 // 渲染层内的模拟 daemon：按协议收发 NDJSON 行，实现握手、请求、带 cursor 的事件流、
 // Credit 背压和快照。界面开发（TENON_MOCK=1）和协议客户端测试都用它。
+import { demoArticle, notePhoto, noteSummary } from "./workbench-demo";
 import { sameFolder } from "../sidebar-groups";
 import {
   applyItemDelta,
@@ -10,7 +11,7 @@ import {
   sessionConfigError,
   unattendedDecision,
   type ArtifactDetail,
-  type TodoSummary,
+  type TodoSummary, type NoteSummary, type NoteDetail, type NotePreview,
   type ActivitySummary,
   type AnswerQuestion,
   type SkipQuestion,
@@ -271,6 +272,8 @@ export class MockDaemon {
   private trustedClients: TrustedClient[] = [{
     clientId: "demo-client", name: "Demo tablet", publicKey: "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc", pairedAt: Date.now(),
   }];
+  readonly notes = new Map<string, NoteDetail>();
+  private readonly drafts = new Map<string, NoteDetail>();
   readonly todos = new Map<string, TodoSummary>();
   readonly artifacts = new Map<string, ArtifactDetail>();
   readonly artifactFiles = new Map<string, Uint8Array>();
@@ -520,6 +523,26 @@ export class MockDaemon {
       if (connection.runtimes) this.deliver(connection, { type: "RuntimeUpdated", runtime });
     }
     return runtime;
+  }
+
+  setNote(noteId: string, detail?: NoteDetail) {
+    if (detail) this.notes.set(noteId, detail);
+    else this.notes.delete(noteId);
+    const note = detail && noteSummary(detail);
+    for (const connection of this.connections) {
+      if (connection.workbench) this.deliver(connection, { type: "NoteUpdated", noteId, note });
+    }
+    for (const todo of this.todos.values()) {
+      if (todo.note?.id === noteId && todo.note.title !== note?.title) {
+        this.setTodo(todo.id, { ...todo, note: note && { id: noteId, title: note.title } });
+      }
+    }
+  }
+
+  private linkedNote(id: string): Pick<NoteSummary, "id" | "title"> {
+    const note = this.notes.get(id);
+    if (!note) throw commandError("NotFound", "笔记不存在");
+    return { id, title: note.title };
   }
 
   setTodo(todoId: string, todo?: TodoSummary) {
@@ -1613,6 +1636,65 @@ export class MockDaemon {
         this.files.set(id, file);
         return { type: "AttachmentUpload", received: file.received, attachment: file.attachment };
       }
+      case "ListNotes": {
+        const start = Number(command.cursor ?? 0);
+        const end = start + 3;
+        return { type: "NoteList", notes: [...this.notes.values()].slice(start, end).map(noteSummary),
+          ...(end < this.notes.size && { nextCursor: String(end) }) };
+      }
+      case "FetchNote": {
+        const { url } = command;
+        const method = command.method ?? (/^https?:\/\/(x|twitter)\.com\//i.test(url) ? "firecrawl" : "local");
+        return new Promise<NotePreview>((resolve, reject) => setTimeout(() => {
+          const path = new URL(url).pathname;
+          if (path.startsWith("/members") || path === "/login") return reject(commandError("NoteLoginRequired", "需要登录"));
+          if (path === "/empty" && method === "local") return reject(commandError("NoteNoContent", "没有正文"));
+          if (path === "/unreachable") return reject(commandError("NoteUnreachable", "打不开"));
+          if (path === "/firecrawl" && command.method !== "local") return reject(commandError("FirecrawlNotConfigured", "Firecrawl 未设置"));
+          const draftId = this.id("draft");
+          const article = demoArticle(draftId, url, Date.now());
+          this.drafts.set(draftId, article);
+          const { title, summary, site, author, publishedDate, imageCount, coverPath } = article;
+          resolve({ type: "NotePreview", draftId, method, title, summary, site, author, publishedDate, imageCount, coverPath });
+        }, 450));
+      }
+      case "GetNote": {
+        const note = this.notes.get(command.noteId);
+        if (!note) throw commandError("NotFound", "笔记不存在");
+        return { type: "NoteDetailResult", note };
+      }
+      case "SaveNote": {
+        const { noteId, draftId, projects = [], url, markdown = "" } = command;
+        const existing = this.notes.get(noteId);
+        if (existing) return { type: "NoteResult", note: noteSummary(existing) };
+        const draft = draftId ? this.drafts.get(draftId) : undefined;
+        if (draftId && !draft) throw commandError("NotFound", "抓取结果已过期");
+        const now = Date.now();
+        const title = command.title ?? draft?.title ?? Array.from(markdown.trim().split("\n")[0] || url!).slice(0, 200).join("");
+        const note: NoteDetail = { kind: markdown ? "markdown" : "url", markdown, url, imageCount: 0,
+          totalBytes: new TextEncoder().encode(markdown).length, sessions: [], ...draft, id: noteId, title, projects,
+          createdAt: now, updatedAt: now };
+        if (draftId) this.drafts.delete(draftId);
+        this.setNote(noteId, note);
+        return { type: "NoteResult", note: noteSummary(note) };
+      }
+      case "UpdateNote": {
+        const { noteId, title, projects, markdown } = command;
+        const old = this.notes.get(noteId);
+        if (!old) throw commandError("NotFound", "笔记不存在");
+        const note = { ...old, title: title ?? old.title, projects: projects ?? old.projects, updatedAt: Date.now() };
+        if (markdown !== undefined) {
+          if (note.kind === "url") note.kind = "markdown";
+          note.markdown = markdown;
+          note.summary = undefined;
+          note.totalBytes = new TextEncoder().encode(markdown).length + note.imageCount * notePhoto.length;
+        }
+        this.setNote(noteId, note);
+        return { type: "NoteResult", note: noteSummary(note) };
+      }
+      case "DeleteNote":
+        this.setNote(command.noteId);
+        return { type: "Ok" };
       case "ListTodos": {
         const start = Number(command.cursor ?? 0);
         const end = start + 5;
@@ -1624,7 +1706,7 @@ export class MockDaemon {
         const existing = this.todos.get(todoId);
         if (existing) return { type: "TodoResult", todo: existing };
         const now = Date.now();
-        const todo: TodoSummary = { id: todoId, title, description, projectId, quadrant, dueDate, status: "pending",
+        const todo: TodoSummary = { id: todoId, title, note: command.noteId ? this.linkedNote(command.noteId) : undefined, description, projectId, quadrant, dueDate, status: "pending",
           sessions: [], createdAt: now, updatedAt: now };
         this.setTodo(todoId, todo);
         return { type: "TodoResult", todo };
@@ -1637,6 +1719,7 @@ export class MockDaemon {
           if (command[key] !== undefined) todo[key] = command[key] ?? undefined;
         }
         if (command.title !== undefined) todo.title = command.title;
+        if (command.noteId !== undefined) todo.note = command.noteId ? this.linkedNote(command.noteId) : undefined;
         if (command.quadrant !== undefined) todo.quadrant = command.quadrant ?? undefined;
         if (command.status) {
           todo.status = command.status;
@@ -1663,6 +1746,12 @@ export class MockDaemon {
         return { type: "Ok" };
       case "ReadArtifactFile": {
         const { artifactId, artifactVersion, path, offset = 0 } = command;
+        if (command.source === "note") {
+          const note = command.noteId ? this.notes.get(command.noteId) : this.drafts.get(command.draftId!);
+          if (!note || path !== note.coverPath) throw commandError("NotFound", "图片不存在");
+          return { type: "ArtifactFileData", version: digestOf(path), mimeType: "image/jpeg", size: notePhoto.length, offset,
+            data: encodeBytes(notePhoto.subarray(offset, offset + CHUNK)) };
+        }
         const key = [artifactId, artifactVersion, path].join("/");
         const bytes = artifactId && this.artifacts.has(artifactId) && this.artifactFiles.get(key);
         if (!bytes) throw commandError("NotFound", "文件不存在");

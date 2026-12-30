@@ -42,12 +42,19 @@ export function unmountArtifact(openId: string): void {
   mounts.delete(openId);
 }
 
-async function readFile(mount: Mount, path: string): Promise<ArtifactAsset> {
-  const client = clientFor(mount.hostId);
-  const { signal } = mount.cache.controller;
-  const command: ReadArtifactFile = mount.source === "artifact"
-    ? { type: "ReadArtifactFile", source: "artifact", artifactId: mount.artifactId, artifactVersion: mount.artifactVersion, path }
-    : { type: "ReadArtifactFile", source: "file", sessionId: mount.sessionId, projectId: mount.projectId, path };
+export async function readChunks(hostId: string, command: ReadArtifactFile, signal: AbortSignal) {
+  try {
+    return await readFile(hostId, command, signal);
+  } catch (error) {
+    if (!signal.aborted && error instanceof RequestError && error.error.type === "CommandError" && error.error.code === "FileChanged") {
+      return readFile(hostId, command, signal);
+    }
+    throw error;
+  }
+}
+
+async function readFile(hostId: string, command: ReadArtifactFile, signal: AbortSignal): Promise<ArtifactAsset> {
+  const client = clientFor(hostId);
   // 首段不带 offset。后续每段最多 512 KiB，按实际收到的字节数推进。
   const first = await client.request(command, undefined, signal);
   const { version, size, mimeType } = first;
@@ -77,12 +84,10 @@ export async function readArtifactEntry(openId: string, path: string): Promise<A
   if (!mount || !validArtifactPath(path)) return null;
   const cached = mount.cache.files.get(path);
   if (cached) return cached;
-  const pending = readFile(mount, path).catch(error => {
-    if (!mount.cache.controller.signal.aborted && error instanceof RequestError && error.error.type === "CommandError" && error.error.code === "FileChanged") {
-      return readFile(mount, path);
-    }
-    throw error;
-  }).catch(error => {
+  const command: ReadArtifactFile = mount.source === "artifact"
+    ? { type: "ReadArtifactFile", source: "artifact", artifactId: mount.artifactId, artifactVersion: mount.artifactVersion, path }
+    : { type: "ReadArtifactFile", source: "file", sessionId: mount.sessionId, projectId: mount.projectId, path };
+  const pending = readChunks(mount.hostId, command, mount.cache.controller.signal).catch(error => {
     mount.cache.files.delete(path);
     throw error;
   });

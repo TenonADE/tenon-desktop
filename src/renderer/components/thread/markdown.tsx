@@ -12,6 +12,7 @@ import { cn } from "@/lib/cn";
 import { absoluteImagePath, linkedFile, mentionedFile, resolveMention, usedFiles } from "@/lib/file-refs";
 import { imagePath, placeImageLinks, splitMarkdownBlocks } from "@/lib/markdown-blocks";
 import { sessionHost, useApp, useSlice } from "@/state/store";
+import { NoteImage, webLink } from "./note-image";
 import { ImagePreview } from "./image-preview";
 import { ChatLink, parseChatLink } from "./chat-link";
 import { CodeBlock } from "./code-block";
@@ -145,26 +146,42 @@ const components: Partial<Components> = {
   code: InlineCode,
 };
 
+// 笔记不识别对话、文件或代码里的路径。remarkRehype 默认丢弃原始 HTML。
+type NoteSource = { hostId: string; noteId: string };
+const NoteContext = createContext<NoteSource | undefined>(undefined);
+function InlineNoteImage({ src, alt }: { src?: string; alt?: string }) {
+  const source = useContext(NoteContext)!;
+  return src ? <NoteImage key={src} {...source} path={src} alt={alt} className="my-4 block max-w-full rounded-md" /> : null;
+}
+
+const noteComponents: Partial<Components> = {
+  pre: Pre,
+  table: components.table,
+  a: ({ href, children }: { href?: string; children?: ReactNode }) =>
+    href && webLink(href) ? <a href={href} target="_blank" rel="noreferrer">{children}</a> : <span>{children}</span>,
+  img: InlineNoteImage,
+};
+
 const Block = memo(function Block({ source, keepLines }: { source: string; keepLines: boolean }) {
   const tree = processor.runSync(processor.parse(source));
   const replyId = useContext(ReplyId);
   if (replyId && source.includes("[")) placeImageLinks(tree);
   if (!keepLines) joinCjkLines(tree);
-  return toJsxRuntime(tree, { Fragment, jsx, jsxs, components, passNode: true });
+  return toJsxRuntime(tree, { Fragment, jsx, jsxs, components: useContext(NoteContext) ? noteComponents : components, passNode: true });
 });
 
 /** id 用来记住代码块的展开状态，消息用条目 ID。 */
-export function Markdown({ id, text, className, images = false }: { id: string; text: string; className?: string; images?: boolean }) {
+export function Markdown({ id, text, className, images = false, note }: { note?: NoteSource; id: string; text: string; className?: string; images?: boolean }) {
   const blocks = splitMarkdownBlocks(text);
   // 审批的说明按原样换行，不合并。
   const keepLines = !!className?.includes("whitespace-pre-line");
   return (
     <div className={cn("prose-tn selectable", className)}>
-      <ReplyId value={images ? id : undefined}>{blocks.map((block, index) => (
+      <NoteContext value={note}><ReplyId value={images ? id : undefined}>{blocks.map((block, index) => (
         <BlockContext key={index} value={`${id}/${index}`}>
           <Block source={block} keepLines={keepLines} />
         </BlockContext>
-      ))}</ReplyId>
+      ))}</ReplyId></NoteContext>
     </div>
   );
 }

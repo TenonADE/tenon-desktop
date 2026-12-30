@@ -1,5 +1,5 @@
 // 界面动作：通过协议客户端发命令，把事件流接进 store。
-import { applyTodoUpdate, restoreWorkbench, syncTodos, todosOnline } from "./workbench";
+import { applyNoteUpdate, applyTodoUpdate, restoreWorkbench, syncWorkbench, todosOnline } from "./workbench";
 import { applyArtifactUpdate, artifactsEnabled } from "./artifacts";
 import { prependHistory } from "./session-reducer";
 import { decodeCommand } from "@tenonade/protocol";
@@ -201,9 +201,9 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
     hostId,
     routes: demo || hostId === LOCAL_HOST || isWsl(hostId) ? undefined : ROUTES,
     open: demo ? demo.open : (handlers, route) => openPortTransport(hostId, handlers, route),
-    onDevice: ({ name, icon }) => {
-      writeStored("device", hostId, { name, icon });
-      updateHost(hostId, { name, icon });
+    onDevice: ({ id, name, icon }) => {
+      writeStored("device", hostId, { deviceId: id, name, icon });
+      updateHost(hostId, { deviceId: id, name, icon });
     },
     onRuntimes: (update) => {
       updateHost(hostId, (host) => ({
@@ -218,6 +218,7 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
     },
     onPartners: (partners) => updateHost(hostId, { partners }),
     onPeer: (peer) => updateHost(hostId, (host) => ({ peers: putPeer(host.peers, peer) })),
+    onNote: update => applyNoteUpdate(hostId, update),
     onTodo: update => applyTodoUpdate(hostId, update),
     onArtifact: update => applyArtifactUpdate(hostId, update),
     onPlugins: (update) => {
@@ -225,10 +226,11 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
         const plugins = applyPlugins(host.plugins, update);
         const pluginsLoaded = update.type === "PluginList" || host.pluginsLoaded;
         return { plugins, cachedAgents: undefined, pluginsLoaded,
-          ...(pluginsLoaded && !todosOnline({ ...host, plugins, pluginsLoaded }) && { todos: undefined, todoStatus: undefined, todoUpdates: undefined }),
+          ...(pluginsLoaded && !todosOnline({ ...host, plugins, pluginsLoaded }) && { todos: undefined, notes: undefined, noteDetails: undefined,
+            todoStatus: undefined, todoUpdates: undefined, noteStatus: undefined, noteUpdates: undefined }),
           ...(!artifactsEnabled({ ...host, plugins }) && { artifacts: undefined, artifactStatus: undefined, removedArtifacts: undefined }) };
       });
-      syncTodos(hostId);
+      syncWorkbench(hostId);
       connection.cache.schedule();
     },
     onPluginView: (change) => void loadPluginView(hostId, change),
@@ -284,11 +286,11 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
       // 断线保留只读摘要。撤销配对或切到没有插件的连接时清空。
       updateHost(hostId, {
         route: c.route, daemon: status === "open" ? c.daemon : undefined,
-        artifactStatus: undefined, todoStatus: undefined, todoUpdates: undefined,
+        artifactStatus: undefined, todoStatus: undefined, todoUpdates: undefined, noteStatus: undefined, noteUpdates: undefined,
         ...(!switched && { connection: { status, detail, revoked: c.revoked, failed: c.failed, failure: c.failure } }),
         ...(status === "open" && { pluginsLoaded: false, features: c.features, relayTier: c.relayTier, ...(ordinary && { remoteRuntimes: [] }) }),
         ...((c.revoked || status === "open" && (ordinary || !c.features.plugins)) &&
-          { artifacts: undefined, removedArtifacts: undefined, todos: undefined, plugins: [] }),
+          { artifacts: undefined, removedArtifacts: undefined, todos: undefined, notes: undefined, noteDetails: undefined, plugins: [] }),
       });
       if (status !== "open") {
         connection.notices.clear();
