@@ -360,7 +360,7 @@ describe("新话题", () => {
       expect(sent).toMatchObject(topic
         ? [{ type: "OpenTopic" }, { type: "SendTurn", resourceReferences: [resource] }]
         : [{ type: "SendTurn", resourceReferences: [resource] }]);
-      if (topic) expect(sent[0]).not.toHaveProperty("message");
+      expect(sent.some(command => command.type === "OpenTopic" && command.message !== undefined)).toBe(false);
     }
     await setPluginEnabled("local", "artifacts", false);
   });
