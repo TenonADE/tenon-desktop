@@ -718,14 +718,19 @@ function unfollowIdle(id: string) {
 }
 
 export function selectSession(id: string | null, requestId?: string, keepPosition = false): void {
+  // 从详情返回时让消息流恢复离开前的位置。直接点侧栏仍定位到待答的提问卡。
+  const batch = id && !keepPosition && askedBatch(useApp.getState(), id);
+  const reveal = id && batch ? { sessionId: id, find: (item: SessionItem) => item.id === batch } : undefined;
+  selectView(id, { requestId, reveal });
+}
+
+/** 会话和目标页一次切换。经过中间的对话页会让浏览记录多记一次跳转。 */
+function selectView(id: string | null, { requestId, reveal, page }: Pick<AppState, "requestId" | "reveal" | "page">) {
   const slice = id ? useApp.getState().sessions[id] : undefined;
   if (id && !slice) return toastError(t("error.noClient"));
   const { selectedId } = useApp.getState();
   if (slice) follow(slice.id);
-  // 从详情返回时让消息流恢复离开前的位置。直接点侧栏仍定位到待答的提问卡。
-  const batch = id && !keepPosition && askedBatch(useApp.getState(), id);
-  const reveal = id && batch ? { sessionId: id, find: (item: SessionItem) => item.id === batch } : undefined;
-  useApp.setState({ selectedId: id, requestId, page: undefined, reveal });
+  useApp.setState({ selectedId: id, requestId, page, reveal });
   if (selectedId && selectedId !== id) {
     const previous = useApp.getState().sessions[selectedId];
     if (previous) connections.get(previous.hostId)?.cache.flush();
@@ -2019,8 +2024,7 @@ export function setPage(page: AppState["page"]): void {
 
 /** 打开一个总管的设置页。 */
 export function openSuperAgentSettings(id: string): void {
-  selectSession(id, undefined, true);
-  useApp.setState({ page: "superAgent" });
+  selectView(id, { page: "superAgent" });
 }
 
 /** 永久删除一个 Domo 及其本机级联会话，成功后清理本地缓存并切离当前页。 */
