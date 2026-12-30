@@ -14,7 +14,7 @@ import { channels, newerThan, type UpdateChannel } from "../shared/version";
 import type { Logs } from "./logging";
 import type { HostDirectory } from "./hosts";
 import { t } from "./language";
-import { prepareAppUpdate, prepareDaemon, tenonHome } from "./local-daemon";
+import { prepareAppUpdate, prepareDaemon, requireUpdatedDaemon, tenonHome } from "./local-daemon";
 import { downloadApp, latest, stageApp, type Release } from "./release";
 import { readSettings, saveSettings } from "./settings";
 
@@ -29,13 +29,14 @@ let release: Release | undefined;
 let updating = false;
 
 /** 只给相邻的本次换包目录写就绪信号。Windows 还要核对新进程实际加载的版本。 */
-export function reportReady() {
+export async function reportReady() {
   const stage = process.env.TENON_UPDATE_DIR;
   if (!stage || !app.isPackaged) return false;
   delete process.env.TENON_UPDATE_DIR;
   if (windows) {
     if (dirname(stage) !== dirname(dirname(process.execPath)) || !/^\.tenon-win-[a-zA-Z0-9]{6}$/.test(basename(stage)) ||
         !existsSync(join(stage, "go")) || version().split("+")[0] !== app.getVersion()) return false;
+    await requireUpdatedDaemon(version());
   } else if (!/^\/Applications\/\.tenon-[a-zA-Z0-9]{6}$/.test(stage)) return false;
   writeFileSync(join(stage, "ready"), windows ? version() : "", { flag: "wx" });
   return true;
@@ -72,6 +73,7 @@ async function replaceWindows(next: Release, progress: (percent: number) => void
     const deadline = Date.now() + 30_000;
     while (!existsSync(join(stage, "armed"))) {
       if (failed || helper.exitCode !== null || Date.now() > deadline) {
+        if (helper.exitCode === 8) throw new Error(t("update.windowsFiles"));
         throw new Error(t("update.windowsLocation") + (helper.exitCode !== null ? " (" + helper.exitCode + ")" : ""));
       }
       await delay(100);
@@ -293,7 +295,7 @@ export async function updates(request: UpdateRequest, hosts: () => HostDirectory
     return state();
   } catch (error) {
     const message = (error as Error).message;
-    const codes = ["target", "location", "windowsLocation", "download", "signature", "stalled", "checksum", "invalid"] as const;
+    const codes = ["target", "location", "windowsLocation", "windowsFiles", "download", "signature", "stalled", "checksum", "invalid"] as const;
     record("failed", codes.find(code => t(`update.${code}`) === message) ?? "unknown");
     return { ...state(), error: message };
   } finally {

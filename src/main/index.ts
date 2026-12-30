@@ -94,11 +94,17 @@ if (!app.requestSingleInstanceLock()) {
     window.webContents.on("render-process-gone", (_event, { reason, exitCode }) => {
       logs.dailyEvent("Renderer gone", { reason, exitCode });
     });
-    window.once("ready-to-show", () => {
-      const updated = reportReady();
-      if (updated) {
-        logs.dailyEvent("Update", { action: "app", result: "success" });
+    window.once("ready-to-show", async () => {
+      let updated: boolean;
+      try { updated = await reportReady(); }
+      catch {
+        logs.dailyEvent("Update", { action: "app", result: "failed" });
+        // 没有写入就绪信号，独立更新程序会恢复旧版。
+        app.exit(1);
+        return;
       }
+      if (updated) logs.dailyEvent("Update", { action: "app", result: "success" });
+      if (window.isDestroyed()) return;
       if (background) window.showInactive();
       else if (updated && process.platform === "darwin") showWhenActive(window);
       else window.show();
@@ -273,11 +279,11 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle(Channels.wslConnect, async (event, distro: string): Promise<HostResult> => {
       checkSender(event);
       try {
-        const host = await connectWsl(distro);
+        const result = await connectWsl(distro);
         event.sender.send(Channels.hostsChanged, listHosts());
-        return { ok: true, host };
+        return { ok: true, ...result };
       } catch (error) {
-        const known = [t("wsl.busy"), t("wsl.node"), t("wsl.unavailable")];
+        const known = [t("wsl.busy"), t("wsl.node"), t("wsl.unavailable"), t("wsl.clone")];
         return { ok: false, error: error instanceof Error && known.includes(error.message) ? error.message : t("wsl.failed") };
       }
     });

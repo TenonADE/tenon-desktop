@@ -98,7 +98,7 @@ export type TransportOpenResult = { ok: true } | { ok: false; error: string; fai
 
 /** 远端 ID 是配对时核验的公钥，本机 Unix socket 单独保留一个键。 */
 export const LOCAL_HOST = "local";
-// WSL 环境使用 Linux 数据目录的设备 ID，和配对电脑的公钥分开。
+// WSL 环境按发行版和 Linux 数据目录的设备 ID 区分，和配对电脑的公钥分开。
 export const isWsl = (id: string) => id.startsWith("wsl:");
 
 export interface HostInfo {
@@ -118,7 +118,7 @@ export interface PendingPeer extends HostInfo {
   pairedClientId?: string;
 }
 
-export type HostResult = { ok: true; host: HostInfo } | { ok: false; error: string };
+export type HostResult = { ok: true; host: HostInfo; warning?: string } | { ok: false; error: string };
 
 /**
  * MessagePort 上主进程发往渲染层的帧：

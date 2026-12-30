@@ -216,6 +216,14 @@ export function prepareDaemon(): Promise<Cli> {
   return prepared;
 }
 
+/** 普通启动可以退回旧后台。Windows 换包要等实际握手，并确认没有退回旧版。 */
+export async function requireUpdatedDaemon(expected: string) {
+  const status = await daemonStatus(await prepareDaemon());
+  if (!status.running || !status.version || (status.version !== expected && !newerThan(status.version, expected))) {
+    throw new Error(t("main.daemonClosed"));
+  }
+}
+
 let starting: Promise<unknown> | undefined;
 
 /** `daemon start --detach`：daemon 就绪后命令才退出。多次调用共用同一次启动。 */

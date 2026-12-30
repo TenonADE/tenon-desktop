@@ -10,7 +10,7 @@ import { HarnessMark } from "./harness-mark";
 import { Button } from "./ui/button";
 import { Dialog, DialogPopup } from "./ui/dialog";
 import { Spinner } from "./ui/spinner";
-import { toastError } from "./ui/toast";
+import { toastError, toastManager } from "./ui/toast";
 
 export function WslSetup() {
   const t = useT();
@@ -30,8 +30,10 @@ export function WslSetup() {
     setError("");
     try {
       const result = await window.tenon!.connectWsl(name);
-      if (result.ok) setDistros(undefined);
-      else setError(result.error);
+      if (result.ok) {
+        setDistros(undefined);
+        if (result.warning) toastManager.add({ title: result.warning });
+      } else setError(result.error);
     } catch { setError(t("wsl.failed")); }
     finally { setBusy(false); }
   };

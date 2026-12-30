@@ -17,12 +17,6 @@ function Get-TestFile($url, $pattern) {
   return (Resolve-Path $name).Path
 }
 $image = Get-TestFile 'https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release' 'ubuntu-base-24\.04(\.\d+)?-base-amd64\.tar\.gz$'
-wsl.exe --import TenonTest "$env:RUNNER_TEMP\TenonTest" $image --version 2
-if ($LASTEXITCODE) { throw 'This runner could not create a WSL2 VM' }
-wsl.exe -d TenonTest -u root --exec /usr/sbin/useradd -m -s /bin/bash tester
-if ($LASTEXITCODE) { throw 'WSL2 initialization failed' }
-wsl.exe --manage TenonTest --set-default-user tester
-if ($LASTEXITCODE) { throw 'Could not select the WSL test user' }
 $v = node -p process.version
 $url = "https://nodejs.org/dist/$v"
 $file = "node-$v-linux-x64.tar.gz"
@@ -31,9 +25,17 @@ if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }
 Invoke-WebRequest "$url/$file" -OutFile $file
 $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
 if (!$sums.Contains("$hash  $file")) { throw 'Node checksum mismatch' }
-# 先放在默认 PATH 之外。桌面冒烟会先检查缺少 Node 的提示，再在测试用户的登录 shell 里启用它。
-wsl.exe -d TenonTest -u root --exec tar -xzf $file --strip-components=1 -C /opt "node-$v-linux-x64/bin/node"
-if ($LASTEXITCODE) { throw 'Could not prepare Linux Node' }
-wsl.exe -d TenonTest --exec /opt/bin/node -v
-if ($LASTEXITCODE) { throw 'No Linux Node' }
+foreach ($distro in 'TenonTest', 'TenonCopy') {
+  wsl.exe --import $distro "$env:RUNNER_TEMP\$distro" $image --version 2
+  if ($LASTEXITCODE) { throw 'This runner could not create a WSL2 VM' }
+  wsl.exe -d $distro -u root --exec /usr/sbin/useradd -m -s /bin/bash tester
+  if ($LASTEXITCODE) { throw 'WSL2 initialization failed' }
+  wsl.exe --manage $distro --set-default-user tester
+  if ($LASTEXITCODE) { throw 'Could not select the WSL test user' }
+  # 先放在默认 PATH 之外。桌面冒烟会在测试用户的登录 shell 里启用它。
+  wsl.exe -d $distro -u root --exec tar -xzf $file --strip-components=1 -C /opt "node-$v-linux-x64/bin/node"
+  if ($LASTEXITCODE) { throw 'Could not prepare Linux Node' }
+  wsl.exe -d $distro --exec /opt/bin/node -v
+  if ($LASTEXITCODE) { throw 'No Linux Node' }
+}
 'TENON_WSL_TEST=TenonTest' >> $env:GITHUB_ENV

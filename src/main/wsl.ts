@@ -13,7 +13,7 @@ import { t } from "./language";
 
 const exe = join(process.env.SystemRoot ?? "C:\\Windows", "System32/wsl.exe");
 const exec = promisify(execFile);
-const active = new Map<string, { distro: string; digest: string }>();
+const active = new Map<string, { distro: string; device: string; digest: string }>();
 const label = (distro: string) => "WSL · " + distro;
 const args = (distro: string) => ["--distribution", distro, "--cd", "~", "--exec"];
 const launch = (distro: string, digest: string, ...params: string[]) =>
@@ -38,8 +38,29 @@ export async function listWsl() {
 export const wslHosts = (): HostInfo[] => Array.from(active, ([id, { distro }]) => ({ id, name: label(distro) }));
 export const removeWsl = (id: string) => active.delete(id);
 
-export async function connectWsl(distro: string): Promise<HostInfo> {
+function checkIdentity(distro: string, device: string) {
+  for (const entry of active.values()) {
+    if (entry.device === device && entry.distro !== distro) throw new Error(t("wsl.clone"));
+  }
+}
+
+export function registerWsl(distro: string, device: string, digest: string): HostInfo {
+  // 导出的发行版也带有 device-id 和全部对话 ID。禁止同时接入同一份数据的两个副本。
+  checkIdentity(distro, device);
+  const id = "wsl:" + createHash("sha256").update(distro).update("\0").update(device).digest("hex");
+  active.set(id, { distro, device, digest });
+  return { id, name: label(distro) };
+}
+
+export async function connectWsl(distro: string) {
   if (!(await listWsl()).includes(distro)) throw new Error(t("wsl.unavailable"));
+  if (active.size) {
+    // 在启动克隆中的后台前拒绝冲突。登记时再检查一次，覆盖并发选择。
+    const { stdout } = await exec(exe, [...args(distro), "/bin/sh", "-c",
+      'file="$HOME/.tenon-wsl/device-id"; if test -f "$file"; then cat "$file"; fi'],
+      { windowsHide: true, timeout: 15_000 });
+    checkIdentity(distro, stdout.trim());
+  }
   const bundle = join(process.resourcesPath, "tenon-wsl-x64.tgz");
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(bundle)) hash.update(chunk);
@@ -51,7 +72,7 @@ export async function connectWsl(distro: string): Promise<HostInfo> {
     else run.child.stdin!.end();
     return (await run).stdout.trim();
   };
-  const device = await prepare(false).catch(error => {
+  const result = await prepare(false).catch(error => {
     if (error.code === 42) return prepare(true);
     throw error;
   }).catch(error => {
@@ -59,10 +80,10 @@ export async function connectWsl(distro: string): Promise<HostInfo> {
     if (error.code === 43) throw new Error(t("wsl.busy"));
     throw new Error(t("wsl.failed"));
   });
-  if (!/^[0-9a-f-]{36}$/.test(device)) throw new Error(t("wsl.failed"));
-  const id = "wsl:" + device;
-  active.set(id, { distro, digest });
-  return { id, name: label(distro) };
+  const parsed = /^([0-9a-f-]{36})(?: ([0-9a-f]{64}))?$/.exec(result);
+  if (!parsed) throw new Error(t("wsl.failed"));
+  const host = registerWsl(distro, parsed[1]!, parsed[2] ?? digest);
+  return { host, ...(parsed[2] && { warning: t("wsl.restored") }) };
 }
 
 function selected(id: string) {
@@ -72,8 +93,8 @@ function selected(id: string) {
 }
 
 export async function openWsl(id: string) {
-  const { distro, digest } = selected(id);
-  const child = spawn(exe, launch(distro, digest, "connect", id.slice(4)),
+  const { distro, device, digest } = selected(id);
+  const child = spawn(exe, launch(distro, digest, "connect", device),
     { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
   await once(child, "spawn");
   const stream = Duplex.from({ readable: child.stdout, writable: child.stdin });

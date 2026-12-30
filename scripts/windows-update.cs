@@ -20,6 +20,49 @@ internal static class WindowsUpdate {
 
     static string InStage(string file) { return Path.Combine(stage, file); }
     static bool Same(string a, string b) { return String.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
+    const string Manifest = "resources/tenon-files.json";
+    static string Digest(string path) {
+        using (var sha = SHA256.Create())
+        using (var file = File.OpenRead(path)) {
+            return BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "");
+        }
+    }
+    // 只遍历实际目录，绝不拿清单里的字符串拼接删除路径。遇到额外文件、用户修改或联接点就中止。
+    static bool Inspect(string root, string dir, Dictionary<string, string> expected, List<string> owned) {
+        foreach (var path in Directory.EnumerateFileSystemEntries(dir)) {
+            var attr = File.GetAttributes(path);
+            if ((attr & FileAttributes.ReparsePoint) != 0) return false;
+            string name = path.Substring(root.Length + 1).Replace('\\', '/');
+            string hash;
+            if ((attr & FileAttributes.Directory) != 0) {
+                if (!expected.TryGetValue(name, out hash) || hash != "" || !Inspect(root, path, expected, owned)) return false;
+            } else if (name != Manifest && name != "Uninstall Tenon.exe") {
+                if (!expected.TryGetValue(name, out hash) || !Same(hash, Digest(path))) return false;
+            }
+            owned.Add(path);
+        }
+        return true;
+    }
+    static List<string> OwnedFiles(string root) {
+        var manifest = Path.Combine(root, Manifest);
+        if (!File.Exists(manifest) || (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0 ||
+            (File.GetAttributes(Path.Combine(root, "resources")) & FileAttributes.ReparsePoint) != 0 ||
+            (File.GetAttributes(manifest) & FileAttributes.ReparsePoint) != 0) return null;
+        var expected = new JavaScriptSerializer().Deserialize<Dictionary<string, string>>(File.ReadAllText(manifest));
+        var owned = new List<string>();
+        return expected.ContainsKey("Tenon.exe") && Inspect(root, root, expected, owned) ? owned : null;
+    }
+    static void CleanInstall(string dir) {
+        if (!Directory.Exists(dir)) return;
+        var paths = OwnedFiles(dir);
+        if (paths == null) return;
+        // 只删除逐项核验的内容，检查后新增的文件也不能被递归清理。
+        foreach (var path in paths) {
+            if (Directory.Exists(path)) Directory.Delete(path);
+            else File.Delete(path);
+        }
+        Directory.Delete(dir);
+    }
     static bool Ready() {
         return File.Exists(InStage("ready")) && File.ReadAllText(InStage("ready")) == runtime;
     }
@@ -61,7 +104,7 @@ internal static class WindowsUpdate {
         var start = new ProcessStartInfo(exe) { WorkingDirectory = app, UseShellExecute = false };
         start.EnvironmentVariables["TENON_UPDATE_DIR"] = stage;
         using (var next = Process.Start(start)) {
-            for (int i = 0; i < 600 && !next.HasExited; i++) {
+            for (int i = 0; i < 1200 && !next.HasExited; i++) {
                 if (Ready()) return;
                 Thread.Sleep(100);
             }
@@ -97,10 +140,8 @@ internal static class WindowsUpdate {
                     (string)Registry.GetValue(Uninstall, "DisplayVersion", ""), runtime };
                 using (var parent = Process.GetProcessById(Int32.Parse(args[0]))) {
                     if (!Same(parent.MainModule.FileName, exe)) return 5;
-                    using (var sha = SHA256.Create())
-                    using (var file = File.OpenRead(installer)) {
-                        if (!Same(BitConverter.ToString(sha.ComputeHash(file)).Replace("-", ""), args[3])) return 6;
-                    }
+                    if (!Same(Digest(installer), args[3])) return 6;
+                    if (OwnedFiles(app) == null) return 8;
                     File.WriteAllLines(state, record);
                     File.WriteAllText(InStage("armed"), "");
                     if (!WaitFor("go") || !parent.WaitForExit(30000)) return 7;
@@ -109,13 +150,17 @@ internal static class WindowsUpdate {
                     once.SetValue(Recovery, command);
                     once.Flush();
                     Move(app, old);
+                    if (OwnedFiles(old) == null) throw new IOException("Installation changed");
                     InstallNew(installer);
                 } catch { Restore(record); }
             }
             // 只有成功或还原完成后才能清理，失败时保留备份和恢复入口。
             if (Same((string)once.GetValue(Recovery), command)) once.DeleteValue(Recovery, false);
         }
-        Directory.Delete(stage, true);
+        CleanInstall(old);
+        CleanInstall(InStage("failed"));
+        foreach (string file in new[] { "installer.exe", "transaction", "armed", "go", "ready" }) File.Delete(InStage(file));
+        Directory.Delete(stage);
         return 0;
     }
     static int Main(string[] args) {

@@ -34,6 +34,11 @@ async function attempt(mode) {
   console.log("NSIS registration", shell("Get-ItemProperty -LiteralPath 'HKCU:\\Software\\3c58bdb6-2db8-5382-aa57-fb7410a07167' | Select-Object -ExpandProperty InstallLocation"));
   assert.ok(existsSync(join(dirname(exe), "Uninstall Tenon.exe")));
   writeFileSync(pkg, JSON.stringify({ ...data, version: original }));
+  // 旧版本由当前包模拟，只改对应的清单条目，其他文件仍用打包时的清单验收。
+  const manifest = join(dirname(exe), "resources/tenon-files.json");
+  const entries = JSON.parse(readFileSync(manifest));
+  entries["resources/daemon/package.json"] = hash("sha256", readFileSync(pkg));
+  writeFileSync(manifest, JSON.stringify(entries));
   const runtime = mode === "mismatch" ? version + "+000000000000" : data.version;
   const candidate = join(home, "runtime", data.version);
   // 模拟新版本后台运行时损坏，窗口本身仍然能打开。
@@ -65,17 +70,19 @@ async function attempt(mode) {
     if (!/closed|destroyed/i.test(error.message)) throw error;
   });
   if (mode === "mismatch") {
-    for (const relative of ["用户笔记.txt", "resources/daemon/notes.txt"]) {
+    for (const relative of ["用户笔记.txt", "resources/daemon/notes.txt", "resources/daemon/NOTICE"]) {
       const extra = join(dirname(exe), relative);
-      writeFileSync(extra, "keep me", { flag: "wx" });
+      const saved = relative.endsWith("/NOTICE") ? readFileSync(extra) : undefined;
+      writeFileSync(extra, "keep me", { flag: saved ? "w" : "wx" });
       const blocked = await update();
-      assert.ok(blocked?.error, "An installation with user files must never be replaced");
+      assert.match(blocked?.error ?? "", /额外文件|extra or changed files/);
       assert.equal(readFileSync(extra, "utf8"), "keep me");
       assert.ok(!stage());
       assert.equal(await app.evaluate(() => process.pid), pid);
-      rmSync(extra);
+      if (saved) writeFileSync(extra, saved);
+      else rmSync(extra);
     }
-    console.log("Refused to replace user files at the root and inside the installation");
+    console.log("Protected root, nested and modified files in the Windows installation");
   }
   const result = await update();
   assert.equal(result?.error, undefined);

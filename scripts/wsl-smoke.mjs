@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { hash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -50,6 +50,22 @@ try {
   assert.ok((await client.request({ type: "ListRuntimes" })).runtimes.some(item => item.harness === "codex"));
   client.close();
   console.log("WSL offline install, native modules, local IPC and projects verified");
+  // 安装一个启动即失败的新版本。旧后台需要重新握手，原项目和已确认的运行时都要保留。
+  const broken = join(home, "broken");
+  cpSync(app, broken, { recursive: true });
+  const pkg = join(broken, "package.json");
+  const old = JSON.parse(readFileSync(pkg, "utf8"));
+  writeFileSync(pkg, JSON.stringify({ ...old, version: "99.0.0+000000000000" }));
+  writeFileSync(join(broken, "dist/cli.js"), "process.exit(1)");
+  const update = execFileSync("tar", ["-czf", "-", "-C", broken, "."], { maxBuffer: 32 * 1024 * 1024 });
+  const restored = execFileSync("/bin/sh", ["scripts/wsl-install.sh", hash("sha256", update), "install"],
+    { input: update, env, encoding: "utf8", timeout: 60000 }).trim();
+  assert.equal(restored, id + " " + sha);
+  const current = cli("daemon", "status");
+  assert.ok(current.running && current.pid !== pid && current.version === old.version);
+  assert.equal(readFileSync(join(env.TENON_HOME, "current"), "utf8"), sha);
+  assert.ok(cli("project", "list").projects.some(item => item.id === project.id));
+  console.log("WSL2 restored the previous daemon and original project after a failed upgrade");
 } finally {
   bridge?.kill();
   try { cli("daemon", "stop", "--if-idle"); } finally { rmSync(home, { recursive: true, force: true }); }

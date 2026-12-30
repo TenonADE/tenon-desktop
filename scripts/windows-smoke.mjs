@@ -30,11 +30,12 @@ async function checkWsl(page) {
   const distro = process.env.TENON_WSL_TEST;
   assert.equal(distro, "TenonTest");
   assert.equal(process.env.RUNNER_ENVIRONMENT, "github-hosted");
-  const linux = script => execFileSync("wsl.exe", ["-d", distro, "--cd", "~", "--exec", "/bin/sh", "-c", script], { timeout: 15000 });
+  const linux = (script, name = distro) => execFileSync("wsl.exe", ["-d", name, "--cd", "~", "--exec", "/bin/sh", "-c", script],
+    { timeout: 15000, encoding: "utf8" }).trim();
   assert.ok(!(await page.evaluate(() => window.tenon.listHosts())).some(host => host.id.startsWith("wsl:")));
   await page.getByRole("button", { name: /^(连接 WSL2|Connect to WSL2)$/ }).click();
   const dialog = page.getByRole("dialog").filter({ hasText: distro });
-  const select = dialog.getByRole("button", { name: /^(安装并连接|Install and connect)$/ });
+  const select = dialog.getByText(distro, { exact: true }).locator("..").getByRole("button");
   await select.waitFor({ timeout: 15000 });
   linux("test ! -e .tenon-wsl");
   await select.click();
@@ -71,7 +72,14 @@ async function checkWsl(page) {
   const timer = setTimeout(() => client.disconnected(new Error("WSL2 IPC timed out")), 30000);
   try {
     await client.hello();
-    assert.equal("wsl:" + client.device.id, id);
+    assert.equal(client.device.id, linux("cat .tenon-wsl/device-id"));
+    assert.match(client.device.id, /^[a-f0-9-]{36}$/);
+    linux("umask 077; mkdir .tenon-wsl && echo " + client.device.id + " > .tenon-wsl/device-id && echo 'export PATH=/opt/bin:$PATH' >> .bashrc", "TenonCopy");
+    const blocked = await page.evaluate(() => window.tenon.connectWsl("TenonCopy"));
+    assert.equal(blocked.ok, false);
+    assert.match(blocked.error, /断开|Disconnect/);
+    linux("test ! -e .tenon-wsl/data", "TenonCopy");
+    assert.deepEqual((await page.evaluate(() => window.tenon.listHosts())).filter(item => item.id.startsWith("wsl:")).map(item => item.id), [id]);
     assert.equal((await client.request({ type: "GetLanStatus" })).enabled, false);
     assert.equal((await client.request({ type: "GetRelayStatus" })).enabled, false);
     assert.deepEqual((await client.request({ type: "ListTrustedClients" })).clients, []);
@@ -86,6 +94,11 @@ async function checkWsl(page) {
     await page.evaluate(host => window.tenon.removeHost(host), id);
   }
   assert.ok(!(await page.evaluate(() => window.tenon.listHosts())).some(host => host.id === id));
+  const copy = await page.evaluate(() => window.tenon.connectWsl("TenonCopy"));
+  assert.ok(copy.ok, JSON.stringify(copy));
+  assert.notEqual(copy.host.id, id);
+  await page.evaluate(host => window.tenon.removeHost(host), copy.host.id);
+  console.log("WSL2 refused a duplicate device without starting it, then switched to an isolated copy");
 }
 async function onboarding(page) {
   const steps = page.getByRole("list", { name: /^(引导步骤|Setup steps)$/ });
