@@ -33,7 +33,7 @@ try {
   const { Client } = await import(pathToFileURL(join(app, "dist/api/client.js")));
   const { decodeMessage } = await import(pathToFileURL(join(app, "node_modules/@tenonade/protocol/dist/ts/src/index.js")));
   const { clientFeatures } = await import(pathToFileURL(join(app, "dist/peers/features.js")));
-  bridge = spawn(node, ["wsl.mjs", "connect", id], { cwd: home, env, stdio: ["pipe", "pipe", "inherit"] });
+  bridge = spawn(node, [join(app, "wsl.mjs"), "connect", id], { cwd: home, env, stdio: ["pipe", "pipe", "inherit"] });
   const client = new Client(message => bridge.stdin.write(JSON.stringify(message) + "\n"), () => bridge.stdin.end(), clientFeatures);
   bridge.on("exit", () => client.disconnected());
   createInterface({ input: bridge.stdout }).on("line", line => client.receive(decodeMessage(JSON.parse(line))));
