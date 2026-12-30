@@ -1,4 +1,4 @@
-import type { Partner, Session } from "@tenonade/protocol";
+import type { Partner, RemoteComputer, Session } from "@tenonade/protocol";
 import { AtIcon, XIcon } from "@/components/ui/icons.gen";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -22,7 +22,7 @@ import { WorkbenchLink, resourceIcons } from "./workbench-link";
 import { todosOnline } from "@/state/workbench";
 import { inputHost, setInput, type Input, type Mention } from "@/state/outbox";
 import { useShownHosts } from "@/state/shell";
-import { agentBehind, belongsTo, capitalize, composerHost, dispatchedBy, dispatcherOf, hostPeerId, managedEntries, managedName, titleOf, useApp, type AppState, type HostState } from "@/state/store";
+import { agentBehind, belongsTo, capitalize, composerHost, dispatchedBy, dispatcherOf, hostPeerId, managedEntries, managedName, peerHostId, titleOf, useApp, type AppState, type HostState } from "@/state/store";
 import { joinList, useT } from "@/i18n";
 
 export function mentionHosts(state: AppState, hostId: string, shown: string[]) {
@@ -89,6 +89,19 @@ export function mentionable(sessions: Session[], projectId?: string | null): Ses
   const here = (session: Session) => Number(!!projectId && session.projectId === projectId);
   return sessions.filter((session) => session.kind !== "subagent" && session.title)
     .sort((a, b) => here(b) - here(a) || active(b) - active(a));
+}
+
+export function remoteMentions(state: AppState, computers: RemoteComputer[] | undefined, shown: string[], mentions: Mention[]) {
+  if (!computers?.length) return [];
+  const online = new Set(computers.filter(c => c.state === "online" && !c.error).map(c => peerHostId(state, c.peerId)));
+  return mentionable(state.sessionOrder.flatMap(id => {
+    const { session, hostId = "" } = state.sessions[id] ?? {};
+    const host = state.hosts[hostId];
+    if (!session || host?.connection.status !== "open" || host === composerHost(state) || !shown.includes(hostId) ||
+        !online.has(hostId) || mentions.some(m => !m.resource && m.id === id)) return [];
+    // 旧版只能回看已登记项目里的会话。
+    return host.features.resourceAccess || host.projects.some(p => p.id === session.projectId && p.kind !== "scratch") ? [session] : [];
+  }));
 }
 
 /** 对话在哪个项目，和谁有关：Domo 写它负责的项目，派出的写是哪个 Domo 或对话派的。 */
@@ -165,15 +178,8 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
     const session = state.sessions[id]?.session;
     return session && state.sessions[id]?.hostId === composerHost(state).id && id !== state.selectedId && !mentions.some((m) => !m.resource && m.id === id) ? [session] : [];
   }), state.selectedId ? state.sessions[state.selectedId]?.session?.projectId : state.draft.projectId) : []));
-  // 其他电脑由任务所在的电脑去读，它连得上的才列出。
-  const computers = useComputers(useApp((state) => composerHost(state).id), kind === "mention")?.filter(({ state, error }) => state === "online" && !error);
-  const elsewhere = useApp(useShallow((state) => computers?.length ? mentionable(state.sessionOrder.flatMap((id) => {
-    const { session, hostId: otherId = "" } = state.sessions[id] ?? {};
-    // 对方只允许读已登记项目的任务，无项目任务不能引用。
-    const project = state.hosts[otherId]?.projects.find((item) => item.id === session?.projectId);
-    return session && shown.includes(otherId) && project && project.kind !== "scratch" && state.hosts[otherId]?.connection.status === "open" && otherId !== composerHost(state).id && !mentions.some((m) => !m.resource && m.id === id) &&
-      computers.some(({ peerId }) => peerId === hostPeerId(state, otherId)) ? [session] : [];
-  })) : []));
+  const computers = useComputers(useApp(state => composerHost(state).id), kind === "mention", { mentions: true });
+  const elsewhere = useApp(useShallow(state => remoteMentions(state, computers, shown, mentions)));
   const harness = useTarget().runtime?.harness;
   const { commands, loading, incomplete } = useCommands(kind === "command");
   // 带空格的多半已经在写正文，不再当文件名找。

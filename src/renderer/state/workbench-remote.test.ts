@@ -13,7 +13,6 @@ const local = () => state().hosts.local;
 const remote = () => Object.values(state().hosts).find(h => h.id !== "local")!;
 const a = () => connections.get("local")!.demo!;
 const b = () => connections.get(remote().id)!.demo!;
-const grants = () => a().received.filter(m => m.type === "Request" && m.command.type === "GrantResource");
 const key = () => inputKey(state());
 const current = () => state().sessions[key()]!;
 const ready = () => vi.waitUntil(() => current()?.stream === "live" && !remote().outbox[key()] && !current().sending);
@@ -60,37 +59,27 @@ it("带着待办换电脑时只选同一个仓库的项目，没有就选无项�
   expect(sameProject(from, null, to)).toBeNull();
 });
 
-it("换电脑保留工作台引用，去掉会话引用，提前提示未连接、版本旧、关闭和删除", () => {
+it("换电脑保留工作台引用，去掉会话引用，来源电脑断开不拦发送", () => {
   newDraft({ hostId: "local", projectId: null });
   const item = todo("todo-1");
   setInput(key(), { text: "看看", mentions: [{ resource: "todo", id: item.id, title: item.title }, { id: "chat", title: "聊天" }] });
   onRemote();
   expect(draft().mentions).toEqual([{ deviceId: local().deviceId, resource: "todo", id: item.id, title: item.title }]);
-  const problem = (owner: ReturnType<typeof local>) => referenceProblem({ ...state(), hosts: { ...state().hosts, local: owner } }, key(), draft());
-  expect(problem(local())).toBeUndefined();
-  expect(problem({ ...local(), connection: { status: "connecting" } })).toContain(local().name);
-  expect(problem({ ...local(), features: { ...local().features, resourceAccess: false } })).toContain("Tenon");
-  expect(problem({ ...local(), plugins: [] })).toContain(local().name);
-  expect(problem({ ...local(), todos: [] })).toContain(item.title);
-  expect(grants()).toHaveLength(0);
+  const offline = { ...local(), connection: { status: "connecting" as const } };
+  expect(referenceProblem({ ...state(), hosts: { ...state().hosts, local: offline } }, key(), draft())).toBeUndefined();
+  const old = { ...remote(), features: { ...remote().features, resourceAccess: false } };
+  expect(referenceProblem({ ...state(), hosts: { ...state().hosts, [old.id]: old } }, key(), draft())).toContain("Tenon");
   setInput(key(), { text: "", mentions: [] });
 });
 
-it("未互连时保留新对话草稿，全局待办跨机开始、回到对话、读取最新状态和撤销", async () => {
+it("全局待办跨机开始、回到对话、读取最新状态和撤销", async () => {
   const item = todo("todo-1");
   workbenchDraft("local", null, "todo", item);
   onRemote();
-  const before = draft();
-  const count = b().sessions.size;
-  a().resourcePeers.delete(remote().deviceId!);
-  await sendInput(key());
-  expect(draft()).toEqual(before);
-  expect(b().sessions.size).toBe(count);
-  a().resourcePeers.set(remote().deviceId!, b());
   await sendInput(key());
   await ready();
   expect(current().items.find(i => i.type === "userMessage")).toMatchObject({ text: "", resourceReferences: [
-    { kind: "todo", start: true, id: item.id, source: { deviceId: local().deviceId, name: local().name, grant: JSON.stringify([remote().deviceId, "todo", item.id]) } },
+    { kind: "todo", start: true, id: item.id, source: { deviceId: local().deviceId, name: local().name } },
   ] });
   expect(todo(item.id).projectId).toBeUndefined();
   expect(b().todos.has(item.id)).toBe(false);
@@ -125,38 +114,32 @@ it("跨机聊笔记，面板跟随切换，关联对话所在项目，同 ID 产
   expect(tabs()?.slice(-2)).toMatchObject([{ hostId: remote().id }, { hostId: "local", version: 2 }]);
 });
 
-it("排队时不申请，轮到后被对话电脑拒收，继续按原命令重发", async () => {
+it("带来源直接发送，电脑未互连时拒收，原消息留在队列", async () => {
   newDraft({ hostId: remote().id, projectId: "p-tenon" });
   setDraft({ runtimeId: "rt-codex" });
   setInput(key(), { text: "等一下", mentions: [] });
   await sendInput(key());
   await vi.waitUntil(() => current()?.stream === "live" && current().activeTurnId);
   const input: Input = { text: "看产物", mentions: [{ resource: "artifact", id: "page-0", title: "首页", deviceId: local().deviceId }] };
-  const count = grants().length;
   setInput(key(), input);
   await sendInput(key(), true);
-  expect(grants()).toHaveLength(count);
   b().resourcePeers.delete(local().deviceId!);
   b().sessions.get(key())!.activeTurn!.abort.abort();
   b().endTurn(key(), current().activeTurnId!, "completed");
   await vi.waitUntil(() => remote().outbox[key()]?.paused);
   const queued = remote().outbox[key()]!.items[0]!;
   expect(queued).toMatchObject(input);
-  expect(grants()).toHaveLength(count + 1);
+  const refs = b().received.flatMap(m => m.type === "Request" && m.requestId === queued.id && m.command.type === "SendTurn" ? m.command.resourceReferences ?? [] : []);
+  expect(refs).toEqual([{ pluginId: "workbench", kind: "artifact", id: "page-0", title: "首页", source: { deviceId: local().deviceId, name: local().name } }]);
   b().resourcePeers.set(local().deviceId!, a());
   resumeQueue(key());
   await vi.waitUntil(() => !remote().outbox[key()]);
-  const requests = b().received.filter(m => m.type === "Request" && m.requestId === queued.id);
-  expect(requests).toHaveLength(2);
-  expect(requests[0]).toEqual(requests[1]);
-  expect(grants()).toHaveLength(count + 1);
 });
 
-it("确认前断线恢复时不重复申请或执行", async () => {
+it("确认前断线恢复时不重复执行", async () => {
   const item = todo("todo-3");
   workbenchDraft("local", null, "todo", item);
   onRemote();
-  const count = grants().length;
   const set = a().setTodo.bind(a());
   const spy = vi.spyOn(a(), "setTodo").mockImplementationOnce((id, value) => {
     set(id, value);
@@ -172,7 +155,6 @@ it("确认前断线恢复时不重复申请或执行", async () => {
   const requests = b().received.filter(m => m.type === "Request" && m.requestId === sent.id);
   expect(requests).toHaveLength(2);
   expect(requests[0]).toEqual(requests[1]);
-  expect(grants()).toHaveLength(count + 1);
   expect(spy).toHaveBeenCalledTimes(1);
   spy.mockRestore();
 });

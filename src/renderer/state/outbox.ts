@@ -43,8 +43,6 @@ export interface Queued extends Input {
   id: string;
   /** 已发出、还没确认结果的命令。 */
   sent?: SendTurn | SteerTurn;
-  /** 已明确拒收的跨机消息，继续队列时沿用同一命令。 */
-  retry?: SendTurn;
   /** 直接发送的一条，被拒绝时退回输入框。 */
   direct?: boolean;
   /** 写这句话时看到的原生问题或统一提问卡。不带回答的话发出后会跳过它，之后才出现的卡则要等用户处理。 */

@@ -818,9 +818,9 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
         return { type: "Ok" };
       },
       ListCommands: (command) => listCommands(d, command),
-      ListRemoteProjects: () => ({ type: "RemoteProjects", computers: [{
+      ListRemoteProjects: ({ linked }) => ({ type: "RemoteProjects", computers: linked && !macbook.online ? [] : [{
         peerId: MACBOOK, name: "MacBook", state: macbook.online ? "online" : "offline",
-        projects: macbook.online ? macbook.projects.filter(({ kind }) => kind !== "scratch").map(({ id, name }) => ({ id, name })) : [],
+        projects: !linked && macbook.online ? macbook.projects.filter(({ kind }) => kind !== "scratch").map(({ id, name }) => ({ id, name })) : [],
       }] }),
       // 先推“探测中”，再推结果。用户没去安装或登录时，结果保持原状态。
       RefreshRuntime: async ({ runtimeId }) => {

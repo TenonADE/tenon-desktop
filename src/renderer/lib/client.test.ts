@@ -389,7 +389,7 @@ describe("跨机能力协商", () => {
     const { client } = await connect(daemon);
     const message: TopicMessage = { text: "@A", resourceReferences: [{ pluginId: "workbench", kind: "artifact", id: "a", title: "A" }] };
     for (const command of [
-      { type: "GrantResource", kind: "todo", id: "t", deviceId: "B" }, { type: "GetTodo", todoId: "t" },
+      { type: "GetTodo", todoId: "t" },
       { type: "ImportTodo", todo: { id: "t", title: "T", status: "pending", sessions: [], createdAt: 1, updatedAt: 1 } },
       { type: "ListTodos" }, { type: "CreateTodo", todoId: "t", title: "T" },
       { type: "UpdateTodo", todoId: "t", status: "completed" }, { type: "DeleteTodo", todoId: "t" },
@@ -412,7 +412,7 @@ describe("跨机能力协商", () => {
     await expect(client.request({ type: "SendTurn", sessionId, text: "看看", resourceReferences: [ref] }))
       .rejects.toMatchObject({ error: { code: "PeerUnsupported" } });
     await expect(client.request({ type: "GetTodo", todoId: "t" })).rejects.toMatchObject({ error: { code: "PeerUnsupported" } });
-    const source = { deviceId: "A", name: "书房", grant: JSON.stringify(["B", "todo", "t"]) };
+    const source = { deviceId: "A", name: "书房" };
     daemon.resourcePeers.set("A", owner);
     const send = () => client.request({ type: "SendTurn", sessionId, text: "看看", resourceReferences: [{ ...ref, source }] });
     await expect(send()).rejects.toMatchObject({ error: { code: "PluginUnavailable" } });

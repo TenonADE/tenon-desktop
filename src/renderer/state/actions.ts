@@ -7,7 +7,7 @@ import { create } from "zustand";
 import type {
   ImportableSession, ProjectSettings,
   Avatar, AvatarUpdate, ProjectAvatar, ProjectAvatarUpdate, ReadAvatar, ReadProjectAvatar, Group, PinScope, UpdateGroup, UpdateProject, UpdateSession, SetAssistSettings, SetInstructionSettings, ApprovalDecision, CreateSession, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, MessageMatch, Partner, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
-  QuestionAnswer, WorkbenchSession, RemoteTarget, Runtime, OpenTopic, TopicMessage, SearchMessages, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
+  QuestionAnswer, WorkbenchSession, RemoteTarget, Runtime, OpenTopic, SearchMessages, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
 } from "@tenonade/protocol";
 import { isWsl, ROUTES, type HostInfo } from "../../shared/bridge";
 import { toastError, toastManager } from "../components/ui/toast";
@@ -1615,7 +1615,7 @@ export type SendMode = "send" | "steer" | "queue";
 export function sendModeOf(state: AppState, id: string, { text, mentions }: Pick<Input, "text" | "mentions">): SendMode {
   const slice = state.sessions[id];
   if (!slice?.activeTurnId) {
-    const waiting = slice?.sending || sessionHost(state, id)?.outbox[id]?.items.some(item => item.sent || connections.get(slice!.hostId)?.inFlight.has(item.id));
+    const waiting = slice?.sending || sessionHost(state, id)?.outbox[id]?.items.some(item => item.sent);
     return waiting ? "queue" : "send";
   }
   const steer = slice.session && sessionRuntime(state, slice.session)?.capabilities.steer;
@@ -1696,18 +1696,18 @@ export async function sendInput(key: string, queue = false): Promise<void> {
   const item: Queued = mode !== "send" || state.nextConfig[key]
     ? { ...composed, next: { runtimeId: state.sessions[key]!.session!.runtimeId, config: sessionConfig(state, key) } } : composed;
   setInput(key, { text: "", mentions: [], attachments: [], answers: undefined });
-  if (mode === "send") void post(key, { ...item, direct: true }, "send");
-  else if (mode === "steer" && !queue) void post(key, needsGrant(host, item) ? { ...item, direct: true } : item, "steer");
+  if (mode === "send") post(key, { ...item, direct: true }, "send");
+  else if (mode === "steer" && !queue) post(key, item, "steer");
   // 回答排在其他话前面，本轮结束后先发。
   else updateOutbox(key, (box) => ({ ...box, items: item.answers ? placeSent(box.items, item) : [...box.items, item] }));
   flushInputs();
 }
 
 /** 把写在 key 里的话发给刚建好或刚换了 Agent 的对话。等它建好时仍可增删附件，只从输入框扣除这次发送的内容。before 是开始时的输入。 */
-function sendFirst(hostId: string, session: Session, key: string, before: Input, item: Queued, first?: TopicMessage): void {
+function sendFirst(hostId: string, session: Session, key: string, before: Input, item: Queued): void {
   // 留在原对话的已经在列表里，位置不变。
   if (session.id !== key) saveSessions(hostId, [session], "add");
-  void post(session.id, { ...item, direct: true }, "send", first);
+  post(session.id, { ...item, direct: true }, "send");
   const current = useApp.getState().hosts[hostId]?.inputs[key];
   if (!current) return;
   const unchanged = current.text === before.text && current.mentions.length === item.mentions.length &&
@@ -1733,11 +1733,6 @@ async function createTask(key: string, item: Queued): Promise<void> {
     if (worktree && (!projectId || !draftHost(state).projects.some(p => p.id === projectId && p.repository?.root === p.path))) {
       throw new Error(t("worktree.unavailable"));
     }
-    const first = turnMessage(item);
-    if (needsGrant(draftHost(state), item)) {
-      await grantReferences(draftHost(state), item, first);
-      if (!active(c)) return;
-    }
     const branchName = worktree?.branchName?.trim();
     // 选了其他电脑上的 Runtime 时一律带 remote；主机不支持时由客户端拒绝，不退回本机。
     // 话题只能沿用主对话的 remote，这时不能写 Runtime。
@@ -1753,7 +1748,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
     });
     if (!active(c)) return;
     if (!topic) rememberChoice(c.hostId, { runtimeId, remote }, config);
-    sendFirst(c.hostId, session, key, draftHost(state).inputs[key]!, item, first);
+    sendFirst(c.hostId, session, key, draftHost(state).inputs[key]!, item);
     if (group) void setChatGroup(session.id, group);
     const now = useApp.getState();
     // 先打开建好的再清草稿，浏览记录里不会多出一次首页。
@@ -1787,29 +1782,26 @@ export function worktreeError(error: unknown) {
   }
 }
 
-function turnMessage({ text, mentions, attachments }: Input): TopicMessage {
+function commandFor(id: string, { text, mentions, attachments, answers, skips, next }: Queued, mode: "send" | "steer"): SendTurn | SteerTurn {
+  const state = useApp.getState();
+  const host = sessionHost(state, id)!;
   const [file, ...others] = attachments ?? [];
   const files: SendTurn["attachments"] = file && [file.id, ...others.map((a) => a.id)];
   const [first, ...rest] = mentions.filter((mention) => !mention.peerId && !mention.partner && !mention.resource).map((mention) => mention.id);
   const [remote, ...remotes] = mentions.flatMap(({ id: sessionId, title, peerId }) => peerId ? [{ peerId, sessionId, title }] : []);
   const [partner, ...partners] = mentions.flatMap(({ id: partnerId, title: name, partner: picked }) => picked ? [{ id: partnerId, name }] : []);
-  const [resource, ...resources] = mentions.flatMap(m =>
-    m.resource ? [{ pluginId: "workbench", kind: m.resource, id: m.id, title: m.title, ...(startsTodo(m) && { start: true }) }] : []);
-  return {
-    ...(resource && { resourceReferences: [resource, ...resources] }),
+  const [resource, ...resources] = mentions.flatMap(m => m.resource ? [{
+    pluginId: "workbench", kind: m.resource, id: m.id, title: m.title, ...(startsTodo(m) && { start: true }),
+    ...(m.deviceId && m.deviceId !== host.deviceId && { source: { deviceId: m.deviceId, name: deviceName(state.hosts, m.deviceId) } }),
+  }] : []);
+  const message = {
+    sessionId: id,
+    ...(resource && { resourceReferences: [resource, ...resources] as NonNullable<SendTurn["resourceReferences"]> }),
     text, ...(files && { attachments: files }), ...(first && { references: [first, ...rest] as [string, ...string[]] }),
     ...(remote && { remoteReferences: [remote, ...remotes] as NonNullable<SendTurn["remoteReferences"]> }),
     ...(partner && { partners: [partner, ...partners] as NonNullable<SendTurn["partners"]> }),
-  };
-}
-
-function commandFor(id: string, item: Queued, mode: "send" | "steer", first?: TopicMessage): SendTurn | SteerTurn {
-  const state = useApp.getState();
-  const { answers, skips, next } = item;
-  const message = {
-    sessionId: id, ...(first ?? turnMessage(item)),
     ...(answers && { answers: { itemId: answers.itemId, results: resultsOf(answers.picks) } }),
-    ...(!answers && sessionHost(state, id)?.features.questionSkipping && { skipQuestions: skips ? [skips] : [] }),
+    ...(!answers && host.features.questionSkipping && { skipQuestions: skips ? [skips] : [] }),
   };
   if (mode === "steer") return { type: "SteerTurn", ...message, turnId: state.sessions[id]!.activeTurnId! };
   // 排队期间换了 Agent，给原 Agent 选的就不再适用。
@@ -1819,24 +1811,24 @@ function commandFor(id: string, item: Queued, mode: "send" | "steer", first?: To
   };
 }
 
-/** 跨机只要求对话电脑能接收引用，工作台开关和条目都看存放它的电脑。 */
+/** 跨机引用由对话电脑核对，App 不必连着存放条目的电脑。 */
 export function referenceProblem(state: AppState, key: string, input: Input) {
-  const target = inputHost(state, key);
+  const host = inputHost(state, key);
+  if (!host) return;
   for (const m of input.mentions) {
     if (!m.resource) continue;
-    const owner = m.deviceId ? deviceHost(state.hosts, m.deviceId) : target;
-    const name = owner && oneComputer(state) ? t("update.local") : owner?.name ?? (m.deviceId ? deviceName(state.hosts, m.deviceId) : t("panels.otherComputer"));
-    if (!owner || owner.connection.status !== "open") return t("workbench.connect", { name });
-    if (owner !== target) {
-      if (!target || target.connection.status !== "open") return t("workbench.connect", { name: target?.name ?? t("panels.otherComputer") });
-      const old = [owner, target].find(h => !h.features.resourceAccess || !h.deviceId || h.relayTier === "ordinary");
-      if (old) return t(old.relayTier === "ordinary" ? "workbench.direct" : "workbench.upgrade", { name: old.name });
+    const name = oneComputer(state) ? t("update.local") : host.name;
+    if (host.connection.status !== "open") return t("workbench.connect", { name });
+    if (m.deviceId && m.deviceId !== host.deviceId) {
+      if (host.relayTier === "ordinary") return t("workbench.direct", { name });
+      if (!host.features.resourceAccess) return t("workbench.upgrade", { name });
+      continue;
     }
-    if (!(m.resource === "artifact" ? owner.features.artifacts : owner.features.workbench)) return t("workbench.upgrade", { name });
-    if (!(m.resource === "artifact" ? artifactsEnabled(owner) : todosOnline(owner))) return t("workbench.enable", { name });
-    const deleted = m.resource === "todo" ? owner.todoStatus === "ready" && !owner.todos?.some(row => row.id === m.id)
-      : m.resource === "note" ? owner.noteStatus === "ready" && !owner.notes?.some(row => row.id === m.id)
-      : owner.removedArtifacts?.has(m.id) || (owner.artifactStatus === "ready" && !owner.artifacts?.some(row => row.id === m.id));
+    if (!(m.resource === "artifact" ? host.features.artifacts : host.features.workbench)) return t("workbench.upgrade", { name });
+    if (!(m.resource === "artifact" ? artifactsEnabled(host) : todosOnline(host))) return t("workbench.enable", { name });
+    const deleted = m.resource === "todo" ? host.todoStatus === "ready" && !host.todos?.some(row => row.id === m.id)
+      : m.resource === "note" ? host.noteStatus === "ready" && !host.notes?.some(row => row.id === m.id)
+      : host.removedArtifacts?.has(m.id) || (host.artifactStatus === "ready" && !host.artifacts?.some(row => row.id === m.id));
     if (deleted) return t("workbench.gone", { title: m.title });
   }
 }
@@ -1848,56 +1840,17 @@ function resourceError(error: unknown, target: HostState, owner: string, title: 
     case "PluginUnavailable": return t("workbench.enable", { name: owner });
     case "NotFound": return t("workbench.gone", { title });
     case "PeerUnsupported": return t("workbench.upgrade", { name: owner });
-    case "PermissionDenied": return t("workbench.reselect");
   }
 }
 
-const needsGrant = (host: HostState, input: Input) =>
-  input.mentions.some(m => m.resource && m.deviceId && m.deviceId !== host.deviceId);
-
-async function grantReferences(target: HostState, input: Input, message: TopicMessage) {
-  for (const [index, m] of input.mentions.filter(mention => mention.resource).entries()) {
-    if (!m.deviceId || m.deviceId === target.deviceId) continue;
-    const owner = deviceHost(useApp.getState().hosts, m.deviceId);
-    if (!owner) throw new Error(t("workbench.connect", { name: deviceName(useApp.getState().hosts, m.deviceId) }));
-    try {
-      const { source } = await clientFor(owner.id).request({ type: "GrantResource", kind: m.resource!, id: m.id, deviceId: target.deviceId! });
-      if (source.deviceId !== m.deviceId) throw new Error(t("workbench.reselect"));
-      message.resourceReferences![index]!.source = source;
-    } catch (error) {
-      if (useApp.getState().hosts[owner.id]?.connection.status !== "open") throw new Error(t("workbench.connect", { name: owner.name }), { cause: error });
-      throw new Error(resourceError(error, target, owner.name, m.title) ?? errorText(error), { cause: error });
-    }
-  }
-}
-
-/** 只在真正出队时申请。收到回执前保留完整命令，断线重发不能重新申请。 */
-async function post(id: string, item: Queued, mode: "send" | "steer", first?: TopicMessage) {
+/** 先记下要发的命令再发出，中途退出或断线后可以接着确认。 */
+function post(id: string, item: Queued, mode: "send" | "steer"): void {
   const state = useApp.getState();
   const host = sessionHost(state, id)!;
-  const { client, inFlight } = sessionConnection(id);
-  if (inFlight.has(item.id)) return;
-  const retry = mode === "send" ? item.retry : undefined;
-  const sent = retry ?? commandFor(id, item, mode, first);
+  const sent = commandFor(id, item, mode);
   if (isLongText(item.text)) return refused(id, item, sent, new RequestError({ type: "CommandError", code: "TooLarge", message: t("long.hint") }));
   const problem = item.attachments?.length && host.relayTier === "ordinary" ? t("attach.ordinary") : referenceProblem(state, id, item);
   if (problem) return refused(id, item, sent, new Error(problem), problem);
-  if (!retry && !first && needsGrant(host, item)) {
-    inFlight.add(item.id);
-    // 申请期间退出时还没有发过命令，重启后作为普通待发项显示，仍可编辑或移除。
-    const waiting = { ...item, direct: undefined };
-    updateOutbox(id, box => ({ ...box, items: placeSent(box.items, waiting) }));
-    const pending = () => active(client) && sessionHost(useApp.getState(), id)?.outbox[id]?.items.includes(waiting);
-    try {
-      await grantReferences(host, item, sent);
-      if (!pending()) return;
-    } catch (error) {
-      if (pending()) refused(id, item, sent, error, errorText(error));
-      return;
-    } finally {
-      inFlight.delete(item.id);
-    }
-  }
   updateOutbox(id, box => ({ ...box, items: placeSent(box.items, { ...item, sent }) }));
   if (mode === "send") updateSlice(id, slice => ({ ...slice, sending: true }));
   void deliver(id, { ...item, sent }, sent);
@@ -1944,7 +1897,7 @@ function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: un
   const refs = sent.resourceReferences;
   if (!problem && refs?.length) {
     const state = useApp.getState();
-    const names = new Set(refs.flatMap(r => r.source ? [deviceHost(state.hosts, r.source.deviceId)?.name ?? r.source.name] : []));
+    const names = new Set(refs.flatMap(r => r.source ? [r.source.name] : []));
     const name = names.size ? joinList([...names]) : oneComputer(state) ? t("update.local") : target.name;
     problem = referenceProblem(state, id, item) ?? resourceError(error, target, name, joinList(refs.map(r => r.title)));
   }
@@ -1955,7 +1908,7 @@ function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: un
     (!(error instanceof RequestError) || code === "SteerUnconfirmed" || code === "InternalError");
   // 回答没被收下时再发也一样，退回去让用户重填。
   const unanswered = !!item.answers && ["NotPending", "NotFound", "InvalidArguments"].includes(code ?? "");
-  if ((item.direct && !busy && (sent.type === "SendTurn" || problem)) || code === "AttachmentNotFound" || code === "TooLarge" || uncertain || unanswered) {
+  if ((item.direct && !busy) || code === "AttachmentNotFound" || code === "TooLarge" || uncertain || unanswered) {
     updateOutbox(id, ({ items }) => ({ items: items.filter((entry) => entry.id !== item.id), paused: true }));
     // 拒绝可能早于卡片更新，也可能晚于下一张卡。旧卡的文字直接退回正文。
     const written = code === "NotPending" && batchText(item.answers);
@@ -1972,7 +1925,6 @@ function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: un
     return;
   }
   const { sent: _, direct: _direct, ...queued } = item;
-  if (item.sent?.type === "SendTurn" && item.sent.resourceReferences?.some(r => r.source)) queued.retry = item.sent;
   const stop = !!problem || sent.type === "SendTurn" && !busy;
   updateOutbox(id, (box) => ({
     items: box.items.map((entry) => entry.id === item.id ? queued : entry),
@@ -2027,10 +1979,10 @@ function pump(id: string): void {
     if (sent.resourceReferences?.some(ref => !(ref.source ? features.resourceAccess : ref.kind === "artifact" ? features.artifacts : features.workbench))) continue;
     void deliver(id, item, sent);
   }
-  if (box.paused || isBusy(slice) || box.items.some(item => item.sent || inFlight.has(item.id))) return;
+  if (box.paused || isBusy(slice) || box.items.some(item => item.sent)) return;
   const next = nextQueued(box, slice);
   if (!next || (ordinary && next.attachments?.length) || (slice.pendingRequests.length && !next.answers)) return;
-  if (slice.lastTurn?.status === "completed") void post(id, next, "send");
+  if (slice.lastTurn?.status === "completed") post(id, next, "send");
   else updateOutbox(id, (current) => ({ ...current, paused: true }));
 }
 
@@ -2043,7 +1995,7 @@ export function sendQueuedNow(id: string, itemId: string): void {
   const item = sessionHost(state, id)?.outbox[id]?.items.find((entry) => entry.id === itemId);
   if (!item || item.sent) return;
   const mode = sendModeOf(state, id, item);
-  if (mode !== "queue") void post(id, item, mode);
+  if (mode !== "queue") post(id, item, mode);
 }
 
 /** 停住的队列接着发。 */
@@ -2055,7 +2007,7 @@ export function resumeQueue(id: string): void {
   const box = sessionHost(state, id)?.outbox[id];
   if (!box || isBusy(sessions[id]!) || box.items.some((item) => item.sent)) return;
   const next = nextQueued(box, sessions[id]!);
-  if (next) void post(id, next, "send");
+  if (next) post(id, next, "send");
 }
 
 /** 把一条连同提交时的选择放回输入框。选择是完整的一套，当时没设的项也不沿用对话之后的。 */

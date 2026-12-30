@@ -1,6 +1,8 @@
 import type { ApprovalItem, QuestionBatchItem, Command, DelegationItem, PeerFeatures, PeerTarget, Project, Runtime } from "@tenonade/protocol";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import type { DesktopBridge, PendingPeer, Route } from "../../shared/bridge";
+import { listComputers } from "../components/computers/use-computers";
+import { remoteMentions } from "../components/session-mentions";
 import { toastManager } from "../components/ui/toast";
 import { ProtocolClient } from "../lib/client";
 import { commandError, MockDaemon, type CommandHandlers } from "../lib/mock/mock-daemon";
@@ -447,6 +449,27 @@ it("两台同时在线，相同项目、仓库和 Runtime ID 按归属读取，�
   remote.update(second, { ...remote.sessions.get(second)!.session, workspace: { path: "/wt", worktree: true } });
   await vi.waitFor(() => expect(sessionBranch(state(), second)).toBeUndefined());
   expect(sessionBranch(state(), first)).toBe("A-main");
+});
+
+it("@ 包含只有入站连接的电脑和它的无项目会话，选项目仍只查出站", async () => {
+  stopClients();
+  remote = machine("B", "codex", {
+    ListRemoteProjects: ({ linked }) => ({ type: "RemoteProjects", computers: linked ? [{ peerId: A, name: "A", state: "online", projects: [] }] : [] }),
+  }, { remoteProjects: true, resourceAccess: true });
+  second = remote.createSession("p", "r", { title: "B" }).id;
+  remote.startRun(second);
+  startClients(true);
+  await ready();
+  selectSession(second);
+  expect((await listComputers(B)).computers).toEqual([]);
+  const { computers } = await listComputers(B, { mentions: true });
+  const candidates = () => remoteMentions(state(), computers, [LOCAL_HOST, B], []).map(s => s.id);
+  expect(candidates()).toEqual([first]);
+  const host = state().hosts.local;
+  updateHost(LOCAL_HOST, { projects: [{ ...host.projects[0]!, kind: "scratch" }] });
+  expect(candidates()).toEqual([]);
+  updateHost(LOCAL_HOST, { features: { ...host.features, resourceAccess: true } });
+  expect(candidates()).toEqual([first]);
 });
 
 it("列表刚读到的分支和活动时间不被历史创建、更新事件盖回，实时变更仍生效", async () => {

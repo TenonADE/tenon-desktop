@@ -631,17 +631,13 @@ export class MockDaemon {
     this.append(sessionId, { type: "RunStarted", run: s.run });
   }
 
-  private checkResource(kind: string, id: string) {
-    if (!this.plugins.get("workbench")?.enabled) throw commandError("PluginUnavailable", "工作台已关闭");
-    if (!(kind === "todo" ? this.todos : kind === "note" ? this.notes : this.artifacts).has(id)) throw commandError("NotFound", "引用不存在");
-  }
-
   resourceOwner({ kind, id, source }: ResourceReference): MockDaemon {
     if (!source) return this;
     const owner = this.resourcePeers.get(source.deviceId);
-    if (!owner?.online) throw commandError("TargetOffline", "电脑之间连不上");
-    if (source.grant !== JSON.stringify([this.device?.id, kind, id])) throw commandError("PermissionDenied", "引用已失效");
-    owner.checkResource(kind, id);
+    if (!owner) throw commandError("PeerNotLinked", "还没添加电脑");
+    if (!owner.online) throw commandError("TargetOffline", "电脑之间连不上");
+    if (!owner.plugins.get("workbench")?.enabled) throw commandError("PluginUnavailable", "工作台已关闭");
+    if (!(kind === "todo" ? owner.todos : kind === "note" ? owner.notes : owner.artifacts).has(id)) throw commandError("NotFound", "引用不存在");
     return owner;
   }
 
@@ -1742,12 +1738,6 @@ export class MockDaemon {
       case "DeleteNote":
         this.setNote(command.noteId);
         return { type: "Ok" };
-      case "GrantResource": {
-        const { deviceId, kind, id } = command;
-        this.checkResource(kind, id);
-        if (!this.resourcePeers.has(deviceId)) throw commandError("PeerNotLinked", "还没添加电脑");
-        return { type: "ResourceGranted", source: { deviceId: this.device!.id, name: this.device!.name, grant: JSON.stringify([deviceId, kind, id]) } };
-      }
       case "GetTodo": {
         const todo = this.todos.get(command.todoId);
         if (!todo) throw commandError("NotFound", "待办不存在");

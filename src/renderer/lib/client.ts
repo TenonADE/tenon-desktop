@@ -359,7 +359,7 @@ export class ProtocolClient {
       (!this.features.inputSuggestions && (command.type === "SuggestInput" || (command.type === "SetAssistSettings" && command.suggestion))) ||
       ((!this.features.artifactFiles || this.relayTier === "ordinary") && command.type === "ReadArtifactFile") ||
       ((!this.features.resourceAccess || this.relayTier === "ordinary") &&
-        (command.type === "GrantResource" || command.type === "GetTodo" || command.type === "ImportTodo")) ||
+        (command.type === "GetTodo" || command.type === "ImportTodo")) ||
       ((!this.features.workbench || this.relayTier === "ordinary") &&
         (command.type === "GetTodo" || command.type === "ImportTodo" || command.type === "ListTodos" || command.type === "CreateTodo" || command.type === "UpdateTodo" || command.type === "DeleteTodo" ||
           command.type === "ListNotes" || command.type === "GetNote" || command.type === "FetchNote" || command.type === "SaveNote" ||

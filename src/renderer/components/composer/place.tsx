@@ -218,7 +218,7 @@ export function ManagedProjectMenu({ hostId, sessionId, projectIds, remoteProjec
   const t = useT();
   const [open, setOpen] = useState(false);
   const projects = useApp((state) => state.hosts[hostId]!.projects).filter((project) => !isScratch(project));
-  const computers = useComputers(hostId, open, sessionId);
+  const computers = useComputers(hostId, open, { sessionId });
   return (
     <Menu open={open} onOpenChange={setOpen}>
       {children}
