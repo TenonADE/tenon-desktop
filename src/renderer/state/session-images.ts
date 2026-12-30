@@ -3,7 +3,7 @@ import { t } from "../i18n";
 import { CHUNK, decodeBytes, imageType, MAX_FILE } from "../lib/attachments";
 import { clientFor } from "./connections";
 
-export type ImageTarget = Pick<ReadSessionImage, "path" | "itemId" | "contentIndex">;
+export type ImageTarget = Pick<ReadSessionImage, "path" | "replyId" | "itemId" | "contentIndex">;
 
 export const imagePath = (value: string) => /\.(?:webp|png|jpe?g|gif)(?:[?#]|$)/i.test(value);
 
