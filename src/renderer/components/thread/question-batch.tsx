@@ -1,5 +1,4 @@
 import type { QuestionBatchItem } from "@tenonade/protocol";
-import { SkipForwardIcon } from "@/components/ui/icons.gen";
 import { useT } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { cardFieldClass, fieldClass } from "@/components/ui/field";
@@ -8,7 +7,7 @@ import { isAnswered, resultOf, type Pick } from "@/lib/question-batch";
 import { sendInput } from "@/state/actions";
 import { setAnswers } from "@/state/outbox";
 import { sessionHost, sessionOnline, uploads, useApp } from "@/state/store";
-import { AnsweredRow } from "./question-card";
+import { AnsweredRow, SkipQuestionButton } from "./question-card";
 import { cardClass, WaitDot } from "./row";
 
 type Props = { item: QuestionBatchItem; sessionId: string };
@@ -58,6 +57,7 @@ function Waiting({ item: { id, questions }, sessionId }: Props) {
     <section aria-label={t("batch.waiting", { count: questions.length })} className={cn(cardClass, "tn-pending")}>
       <div className="flex items-center gap-2 px-3 pt-3 text-ui font-medium text-status-waiting">
         <WaitDot />{t("batch.waiting", { count: questions.length })}
+        {!posted && host?.features.questionBatches && <SkipQuestionButton sessionId={sessionId} id={id} />}
       </div>
       {questions.map(({ question, options }, at) => (
         <fieldset key={question} disabled={!!posted || !host?.features.questionBatches} className="group min-w-0 px-1 pt-4">
@@ -110,12 +110,9 @@ function Settled({ item: { id, questions, results } }: Props) {
   const t = useT();
   if (!results) {
     return (
-      <section className={cn(cardClass, "selectable p-3")}>
-        <p className="flex items-center gap-2 font-medium text-fg">
-          <SkipForwardIcon aria-hidden className="size-icon shrink-0 text-fg-subtle" />{t("batch.skipped", { count: questions.length })}
-        </p>
-        <ul className="mt-2 ml-after-icon space-y-1 text-fg-muted">{questions.map(({ question }) => <li key={question} className="break-words">{question}</li>)}</ul>
-      </section>
+      <AnsweredRow id={id} label={t("batch.skipped", { count: questions.length })} answer={questions.map(q => q.title).join(t("common.sep"))} skipped>
+        <ul className="space-y-1">{questions.map(({ question }, index) => <li key={index} className="break-words">{question}</li>)}</ul>
+      </AnsweredRow>
     );
   }
   const answers = results.map(({ option, text }, index) => (option === undefined ? text : questions[index]!.options[option]!.label));

@@ -1,13 +1,13 @@
 // 提问：待回答时是输入框上方的表单，回答后在消息流里收成一行，点开看原问题。
 import { Collapsible } from "@base-ui/react/collapsible";
 import { canRespondToItem, type QuestionItem } from "@tenonade/protocol";
-import { CheckCircleIcon, CheckIcon, ClockIcon, XCircleIcon } from "@/components/ui/icons.gen";
+import { CheckCircleIcon, CheckIcon, ClockIcon, SkipForwardIcon, XCircleIcon } from "@/components/ui/icons.gen";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cardFieldClass, inputClass } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
-import { answerQuestion } from "@/state/actions";
-import { answeredElsewhere, useApp } from "@/state/store";
+import { answerQuestion, skipQuestion } from "@/state/actions";
+import { answeredElsewhere, sessionHost, sessionOnline, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 import { elicitationAnswer } from "./elicitation-card";
 import { cardClass, IconChip, OpenCaret, openRowClass, WaitingRow } from "./row";
@@ -22,16 +22,35 @@ function answerText(item: QuestionItem, t: Translate): string {
   return [...labels, answer.text].filter(Boolean).join(t("common.sep"));
 }
 
-/** 已经回答的提问：一行写回答，点开后回答不再截断，下面是原问题。 */
-export function AnsweredRow({ id, label, answer, children }: { id: string; label: string; answer: string; children: ReactNode }) {
+export function SkipQuestionButton({ sessionId, id }: { sessionId: string; id: string }) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  const supported = useApp(state => sessionHost(state, sessionId)?.features.questionSkipping);
+  const online = useApp(state => sessionOnline(state, sessionId));
+  if (!supported) return null;
+  return (
+    <Button size="sm" variant="ghost" className="-my-1 ml-auto text-fg-muted" disabled={busy || !online} onClick={async () => {
+      setBusy(true);
+      await skipQuestion(sessionId, id);
+      setBusy(false);
+    }}>
+      {t("question.skip")}
+    </Button>
+  );
+}
+
+/** 处理过的提问收成一行，点开看原题。 */
+export function AnsweredRow({ id, label, answer, children, skipped }: {
+  id: string; label: string; answer: string; children: ReactNode; skipped?: boolean;
+}) {
   const t = useT();
   const [open, setOpen] = useExpanded(id);
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen} className="text-ui text-fg-muted">
       <Collapsible.Trigger className={cn(openRowClass, "transition-colors hover:text-fg")}>
-        <IconChip><CheckCircleIcon className="text-status-success" /></IconChip>
+        <IconChip>{skipped ? <SkipForwardIcon /> : <CheckCircleIcon className="text-status-success" />}</IconChip>
         <span className="min-w-0 truncate group-data-[panel-open]:py-1 group-data-[panel-open]:break-words group-data-[panel-open]:whitespace-pre-wrap">
-          {answer ? t("question.answer", { label, answer }) : label}
+          {answer && !(skipped && open) ? t("question.answer", { label, answer }) : label}
         </span>
         <OpenCaret />
       </Collapsible.Trigger>
@@ -43,7 +62,12 @@ export function AnsweredRow({ id, label, answer, children }: { id: string; label
 export function QuestionCard({ item }: { item: QuestionItem }) {
   const t = useT();
   const device = useApp((state) => answeredElsewhere(state, item.answeredOn));
-  if (item.status === "pending" && !item.submission) return <WaitingRow />;
+  if (item.status === "pending" && !item.submission) return <WaitingRow question={!item.elicitation} />;
+  if (item.skipped) return (
+    <AnsweredRow id={item.id} label={t("question.skipped")} answer={item.prompt} skipped>
+      <p className="whitespace-pre-wrap">{item.prompt}</p>
+    </AnsweredRow>
+  );
   const expired = item.status === "expired";
   const answer = answerText(item, t);
   const from = item.elicitation && t("mcp.from", { name: item.elicitation.serverName });

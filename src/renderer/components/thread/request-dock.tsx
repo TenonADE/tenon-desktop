@@ -19,7 +19,7 @@ import { grantText, requestKey, sessionHost, sessionOnline, sessionProject, useA
 import { useT } from "@/i18n";
 import { ElicitationForm } from "./elicitation-card";
 import { Markdown } from "./markdown";
-import { PlainQuestion } from "./question-card";
+import { PlainQuestion, SkipQuestionButton } from "./question-card";
 import { WaitDot } from "./row";
 import { Fold, useParentTool, useFileRoots } from "./scope";
 import { ScrollBox } from "./scroll-box";
@@ -330,6 +330,8 @@ export function RequestDock({ sessionId, composer }: { sessionId: string; compos
             <div className="flex shrink-0 items-start gap-2">
               <WaitDot className="mt-[calc((1lh-8px)/2)]" />
               <RequestTitle item={current} />
+              {current.type === "question" && current.canSkip && !current.secret && !current.elicitation &&
+                <SkipQuestionButton key={entry.key} sessionId={source} id={current.id} />}
               {name && <button type="button" className="max-w-2/5 truncate text-meta text-link hover:underline"
                 title={name} onClick={() => openSession(source, undefined, current.id)}>{name}</button>}
               {shown.length > 1 && (

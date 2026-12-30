@@ -10,6 +10,7 @@ import {
   unattendedDecision,
   type ActivitySummary,
   type AnswerQuestion,
+  type SkipQuestion,
   type ApprovalItem,
   type AssistSettings,
   type Attachment,
@@ -78,7 +79,7 @@ import { carried, handedOff, totalTokens } from "./usage-demo";
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type EventInput = DistributiveOmit<Exclude<SessionEvent, UnknownEvent>, "sessionId" | "seq">;
-export type Reply = DecideApproval | AnswerQuestion;
+export type Reply = DecideApproval | AnswerQuestion | SkipQuestion;
 type Handler<T extends Command["type"]> = (command: Extract<Command, { type: T }>) => CommandResult | Promise<CommandResult>;
 export type CommandHandlers = { [T in Command["type"]]?: Handler<T> };
 
@@ -1091,11 +1092,19 @@ export class MockDaemon {
   }
 
   /** 用户的一句话对提问卡的影响：带回答的记成已回答，没带的跳过等待中的卡。返回发给 Agent 的全文。 */
-  private takeAnswers(sessionId: string, text: string, answers?: QuestionBatchAnswers): { text: string; answersTo?: UserMessageItem["answersTo"] } {
-    const cards = itemsOf(this.must(sessionId).log).filter((item) => item.type === "questionBatch");
+  private takeAnswers(sessionId: string, text: string, answers?: QuestionBatchAnswers, skipQuestions?: string[]): { text: string; answersTo?: UserMessageItem["answersTo"] } {
+    const items = itemsOf(this.must(sessionId).log);
+    const cards = items.filter((item) => item.type === "questionBatch");
     if (!answers) {
       const open = cards.find((item) => item.status === "pending");
-      if (open) this.append(sessionId, { type: "ItemUpdated", item: { ...open, status: "skipped" } });
+      if (open && (!skipQuestions || skipQuestions.includes(open.id))) {
+        this.append(sessionId, { type: "ItemUpdated", item: { ...open, status: "skipped" } });
+      }
+      for (const item of items) {
+        if (item.type === "question" && item.status === "pending" && item.canSkip && !item.submission && skipQuestions?.includes(item.id)) {
+          this.answer({ type: "SkipQuestion", sessionId, questionId: item.id });
+        }
+      }
       return { text };
     }
     const card = cards.find((item) => item.id === answers.itemId);
@@ -1116,7 +1125,13 @@ export class MockDaemon {
     const s = this.must(command.sessionId);
     const id = command.type === "DecideApproval" ? command.approvalId : command.questionId;
     const item = itemsOf(s.log).find((entry) => entry.id === id);
-    if (!item || (item.type !== "approval" && item.type !== "question") || !canRespondToItem(item, command)) {
+    if (command.type === "SkipQuestion") {
+      if (item?.status !== "pending") throw commandError("NotPending", "Question already settled");
+      if (item.type === "questionBatch") this.append(command.sessionId, { type: "ItemUpdated", item: { ...item, status: "skipped" } });
+      else if (item.type === "question" && item.canSkip && !item.submission && !item.secret && !item.elicitation) {
+        this.append(command.sessionId, { type: "ItemUpdated", item: { ...item, status: "expired", skipped: true } });
+      } else throw commandError("InvalidAnswer", "Cannot skip this request");
+    } else if (!item || (item.type !== "approval" && item.type !== "question") || !canRespondToItem(item, command)) {
       throw new Error("请求不存在、已处理或回答无效");
     }
     if (item.type === "approval" && command.type === "DecideApproval") {
@@ -1507,7 +1522,7 @@ export class MockDaemon {
         if (s.activeTurn) throw commandError("TurnBusy", "会话正在运行");
         const partners = this.mentioned(command.partners);
         const attachments = this.attached(s.session, command.attachments);
-        const { text, answersTo } = this.takeAnswers(command.sessionId, command.text, command.answers);
+        const { text, answersTo } = this.takeAnswers(command.sessionId, command.text, command.answers, command.skipQuestions);
         if (command.config || s.session.snoozedUntil) this.update(command.sessionId, { ...s.session, ...(command.config ? { config: command.config } : {}), snoozedUntil: undefined });
         return this.startTurn(command.sessionId, text, command.config, true, command.references, attachments, command.remoteReferences, undefined, answersTo, partners).turn;
       }
@@ -1535,13 +1550,14 @@ export class MockDaemon {
       }
       case "DecideApproval":
       case "AnswerQuestion":
+      case "SkipQuestion":
         return this.answer(command);
       case "SteerTurn": {
         const { sessionId, turnId, references, remoteReferences } = command;
         if (this.must(sessionId).activeTurn?.id !== turnId) throw commandError("TurnNotActive", "这一轮已经结束");
         const partners = this.mentioned(command.partners);
         const attachments = this.attached(this.must(sessionId).session, command.attachments);
-        const { text, answersTo } = this.takeAnswers(sessionId, command.text, command.answers);
+        const { text, answersTo } = this.takeAnswers(sessionId, command.text, command.answers, command.skipQuestions);
         this.append(sessionId, { type: "ItemAdded", item: {
           type: "userMessage", id: this.id("u"), turnId, status: "completed", text,
           ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(partners && { partners }), ...(attachments && { attachments }), ...(answersTo && { answersTo }),
