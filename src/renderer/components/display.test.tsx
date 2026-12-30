@@ -5,7 +5,7 @@ import { emptySlice } from "@/state/session-reducer";
 import { displayLocked, useApp } from "@/state/store";
 import manifest from "@/assets/objects/manifest.json";
 import { TaskAvatar } from "./project-avatar";
-import { AvatarFace, objectImage, ProjectIcon } from "./ui/place-icons";
+import { AvatarFace, objectImage, PeerProjectIcon, ProjectIcon } from "./ui/place-icons";
 
 const html = (icon?: DisplayIcon) => renderToStaticMarkup(<ProjectIcon project={icon && { icon }} />);
 
@@ -34,6 +34,31 @@ it("不认识的图标显示默认图标，文字和首字母使用小圆图", (
   const letters = renderToStaticMarkup(<ProjectIcon project={{ avatar: { type: "text", text: "天" }, letterColor: "violet" }} />);
   expect(letters).toContain("天");
   expect(letters).toContain("--tn-avatar-violet-from");
+});
+
+it("固定的产品或技术栈来源丢失时单行暂用首字母，跟随推荐没有候选仍用文件夹", () => {
+  const row = (avatarSource: string, icon?: DisplayIcon) =>
+    renderToStaticMarkup(<ProjectIcon project={{ name: "tenon", avatarSource, icon }} />);
+  expect(row("desktop/icon.png")).toContain(">Te<");
+  expect(row("stack-python")).toContain(">Te<");
+  expect(row("stack-python", { type: "builtin", name: "stack-python" })).toContain('data-object="stack-python"');
+  expect(row("auto")).toBe(html());
+});
+
+it("Domo 按电脑和项目 ID 取已连接项目的图标，未配对时不借用同名项目", ({ onTestFinished }) => {
+  const state = useApp.getInitialState();
+  const { hosts } = state;
+  onTestFinished(() => { state.hosts = hosts; });
+  const project = (name: string): Project => ({
+    type: "Project", id: "p", deviceId: name, name: "tenon", path: "/tenon", icon: { type: "builtin", name },
+  });
+  state.hosts = {
+    local: { ...hosts.local, projects: [project("document")] },
+    other: { ...hosts.local, id: "other", projects: [project("cube")] },
+  };
+  const peer = (peerId: string) => renderToStaticMarkup(<PeerProjectIcon peerId={peerId} projectId="p" />);
+  expect(peer("other")).toContain('data-object="cube"');
+  expect(peer("missing")).toContain(objectImage("folder")!);
 });
 
 it("头像里不认识的图标和没选过一样显示字母", () => {

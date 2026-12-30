@@ -1,7 +1,7 @@
 // Domo 设置页：盖在它的对话上面，侧栏照常显示。Esc 或返回回到对话。
-import type { AvatarUpdate, ManagedRemoteProject, Project } from "@tenonade/protocol";
+import type { AvatarUpdate, ManagedRemoteProject } from "@tenonade/protocol";
 import { ArrowLeftIcon, CaretRightIcon, PlusIcon, XIcon } from "@/components/ui/icons.gen";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AvatarPicker } from "@/components/avatar-picker";
 import { AssistantPicker } from "@/components/composer/assistant-picker";
 import { Injected } from "@/components/composer/injected";
@@ -11,7 +11,7 @@ import { RemotePill } from "@/components/remote-pill";
 import { TopBar } from "@/components/top-bar";
 import { Button } from "@/components/ui/button";
 import { MenuTrigger } from "@/components/ui/menu";
-import { HostIcon, LocalMark, ProjectIcon } from "@/components/ui/place-icons";
+import { HostIcon, LocalMark, PeerProjectIcon, ProjectIcon } from "@/components/ui/place-icons";
 import { toastError, toastManager } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
 import { useEscape } from "@/components/use-escape";
@@ -193,9 +193,9 @@ function ManagedProjects({ id, host, online, bindings: { bound, blocked, disable
   if (!host.features.topics) return <SettingsGroup title={t("composer.managed")}><p className="py-2 text-meta text-fg-muted">{t("agent.outdated")}</p></SettingsGroup>;
   const save = (ids: string[], others: ManagedRemoteProject[]) => void change(manageProjects(bound, pluginId, ids, others));
   const locked = disabled || !online;
-  const chip = (key: string, name: string, project: Project | undefined, computer: string | undefined, onRemove: () => void) => (
+  const chip = (key: string, name: string, icon: ReactNode, computer: string | undefined, onRemove: () => void) => (
     <li key={key} className="flex h-8 max-w-full items-center gap-1.5 rounded-full bg-field pr-1 pl-2.5 text-ui">
-      <ProjectIcon project={project} className="size-icon shrink-0" />
+      {icon}
       <span className="min-w-0 truncate">{name}</span>
       {computer && <span className="max-w-32 truncate text-meta text-fg-subtle">{computer}</span>}
       <button
@@ -211,8 +211,9 @@ function ManagedProjects({ id, host, online, bindings: { bound, blocked, disable
       <div className="flex flex-wrap items-center gap-2">
         <ul aria-label={t("composer.managed")} className="contents">
           {host.projects.filter((project) => managed.includes(project.id)).map((project) =>
-            chip(project.id, project.name, project, undefined, () => save(managed.filter((item) => item !== project.id), remote)))}
-          {remote.map((item) => chip(`${item.peerId}/${item.projectId}`, item.name ?? item.projectId, undefined, item.computer,
+            chip(project.id, project.name, <ProjectIcon project={project} className="size-icon" />, undefined,
+              () => save(managed.filter((item) => item !== project.id), remote)))}
+          {remote.map((item) => chip(`${item.peerId}/${item.projectId}`, item.name ?? item.projectId, <PeerProjectIcon {...item} />, item.computer,
             () => save(managed, toggleRemote(remote, item, false))))}
         </ul>
         <ManagedProjectMenu hostId={host.id} sessionId={id} projectIds={managed} remoteProjects={remote} disabled={locked} onChange={save}>

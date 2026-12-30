@@ -1,10 +1,11 @@
 import { CaretRightIcon, CheckIcon, MagnifyingGlassIcon } from "@/components/ui/icons.gen";
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 export interface SearchItem {
   id: string;
   name: string;
+  icon?: ReactNode;
   detail?: string;
   /** 平时只显示名称，完整标识仍可以搜索和查看。 */
   searchId?: string;
@@ -88,6 +89,7 @@ export function SearchList({ items, value, label, placeholder, empty, foldLabel,
                 index !== undefined && at === current && "ring-focus ring-inset group-has-focus-visible/search-list:ring-1",
               )}
             >
+              {item.icon}
               <span className="min-w-0 flex-1">
                 <span className={cn("block truncate", item.id === FOLD && "text-fg-muted")}>{item.name}</span>
                 {item.detail && <span className="block wrap-break-word text-meta text-fg-muted">{item.detail}</span>}
