@@ -9,7 +9,7 @@ import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 import { cn } from "@/lib/cn";
-import { linkedFile, mentionedFile, resolveMention, usedFiles } from "@/lib/file-refs";
+import { absoluteImagePath, linkedFile, mentionedFile, resolveMention, usedFiles } from "@/lib/file-refs";
 import { splitMarkdownBlocks } from "@/lib/markdown-blocks";
 import { sessionHost, useApp, useSlice } from "@/state/store";
 import { imagePath } from "@/state/session-images";
@@ -70,15 +70,15 @@ function Pre({ node }: { node?: Element }) {
 /** 链接里的行内代码不再单独变成链接。 */
 const InLink = createContext(false);
 
-const ReplyImages = createContext(false);
+const ReplyId = createContext<string | undefined>(undefined);
 
 function ReplyImage({ src = "", alt = "", link = false }: { src?: string; alt?: string; link?: boolean }) {
   const { sessionId } = useContext(ThreadContext);
   const root = useProjectRoot(sessionId);
   const supported = useApp(state => sessionHost(state, sessionId)?.features.sessionImages);
-  const enabled = useContext(ReplyImages);
+  const replyId = useContext(ReplyId);
   const canOpen = useCanOpen("file");
-  if (!enabled) return <span>{alt}</span>;
+  if (!replyId) return <span>{alt}</span>;
   const remote = /^https?:\/\//i.test(src) ? URL.parse(src) : null;
   if (remote && !remote.username && !remote.password) {
     return <ImagePreview key={src} name={alt || remote.pathname.split("/").at(-1) || remote.hostname} remote={remote.href} />;
@@ -89,13 +89,17 @@ function ReplyImage({ src = "", alt = "", link = false }: { src?: string; alt?: 
     if (supported && imagePath(file.path)) return <ImagePreview key={src} name={name} path={file.path} />;
     if (canOpen) return <FileLink target={{ type: "file", ...file }}>{name}</FileLink>;
   }
+  if (supported && !file) {
+    const path = absoluteImagePath(src);
+    if (path && imagePath(path)) return <ImagePreview key={src} name={alt || path.split("/").at(-1)!} path={path} replyId={replyId} />;
+  }
   return <span title={src}>{alt || (link ? src : "")}</span>;
 }
 
 function Anchor({ node, href = "", children }: { node?: Element; href?: string; children?: ReactNode }) {
   const root = useProjectRoot(useContext(ThreadContext).sessionId);
   const canOpen = useCanOpen("file");
-  const images = useContext(ReplyImages);
+  const images = useContext(ReplyId);
   const file = canOpen && linkedFile(href, root);
   // 图片链接可能包着 Markdown 插图，避免嵌套按钮和链接。
   const image = node?.children.find(child => child.type === "element" && child.tagName === "img");
@@ -155,11 +159,11 @@ export function Markdown({ id, text, className, images = false }: { id: string; 
   const keepLines = !!className?.includes("whitespace-pre-line");
   return (
     <div className={cn("prose-tn selectable", className)}>
-      <ReplyImages value={images}>{blocks.map((block, index) => (
+      <ReplyId value={images ? id : undefined}>{blocks.map((block, index) => (
         <BlockContext key={index} value={`${id}/${index}`}>
           <Block source={block} keepLines={keepLines} />
         </BlockContext>
-      ))}</ReplyImages>
+      ))}</ReplyId>
     </div>
   );
 }
