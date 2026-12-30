@@ -1,5 +1,50 @@
 // 把 Markdown 按块切开，流式输出时只有最后一块在变，前面的块可以复用渲染结果。
 
+import type { Element, ElementContent, Nodes } from "hast";
+
+export const imagePath = (value: string) => /\.(?:webp|png|jpe?g|gif)(?:[?#]|$)/i.test(value);
+
+/** 句中的图片链接保留文字，预览放在这段话之后。单独的插图和下一级列表仍在原处。 */
+export function placeImageLinks(node: Nodes) {
+  if (!("children" in node)) return;
+  node.children.forEach(placeImageLinks);
+  if (node.type !== "element" || (node.tagName !== "p" && node.tagName !== "li")) return;
+  const children: ElementContent[] = [];
+  const links: Element[] = [];
+  let continued = false;
+  function flush() {
+    if (continued) {
+      for (const link of links) {
+        children.push({ ...link, properties: { ...link.properties, imagePart: "preview" } });
+        link.properties.imagePart = "label";
+      }
+    }
+    links.length = 0;
+    continued = false;
+  }
+  function scan(child: ElementContent) {
+    if (child.type === "element" && ["strong", "em", "del"].includes(child.tagName)) {
+      child.children.forEach(scan);
+      return;
+    }
+    const anchor = child.type === "element" && child.tagName === "a";
+    const nested = anchor && child.children.some(part => part.type === "element" && part.tagName === "img");
+    if (anchor && !nested && imagePath(String(child.properties.href))) {
+      links.push(child);
+    } else if (nested || (child.type === "element" && ["br", "img", "ol", "ul", "p"].includes(child.tagName))) {
+      flush();
+    } else if (links.length && (child.type !== "text" || child.value.trim())) {
+      continued = true;
+    }
+  }
+  for (const child of node.children) {
+    scan(child);
+    children.push(child);
+  }
+  flush();
+  node.children = children;
+}
+
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const CONTINUES = /^(?:[ \t]|[-*+][ \t]|\d{1,9}[.)][ \t]|>)/;
 

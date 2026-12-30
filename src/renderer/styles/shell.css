@@ -2,10 +2,11 @@
 
 /* 整窗和外观预览共用四角渐变。压印只铺在内容区。 */
 .wall {
-  background:
+  --wall-background:
     radial-gradient(75% 85% at 0 0, var(--tn-wall-top-left), transparent),
     radial-gradient(75% 85% at 100% 0, var(--tn-wall-top-right), transparent),
     radial-gradient(80% 85% at 100% 100%, var(--tn-wall-bottom-right), transparent), var(--tn-wall-base);
+  background: var(--wall-background);
 }
 
 [data-relief="true"] {
@@ -21,12 +22,13 @@
   }
 }
 .wall-joint {
-  background: var(--joint, none) 0 0 / 560px;
+  --wall-overlay: var(--joint, none) 0 0 / 560px;
+  background: var(--wall-overlay);
 }
 .wall-home {
   background:
     radial-gradient(48% 46% at 50% 42%, var(--tn-wall-glow), transparent),
-    var(--joint, none) 0 0 / 560px;
+    var(--wall-overlay);
 }
 
 /* 直接在背景上的一列：选中底、搜索框和分割线用背景上的那一组。 */

@@ -167,7 +167,8 @@ export function Composer() {
             {attachments.length > 0 && <AttachmentList inputKey={key} attachments={attachments} onStatus={onStatus} onRemoved={input.focus} />}
             {/* 一直留着这个节点，建议出现时读屏才会念出来。 */}
             <p id="input-suggestion" aria-live="polite" className="sr-only">{suggestion && t("suggest.hint", { text: suggestion })}</p>
-            <div className="relative">
+            {/* 输入框和建议叠在同一格，建议换行时也能撑开输入区。 */}
+            <div className="grid grid-cols-1 *:col-start-1 *:row-start-1">
               <textarea
                 {...input.field}
                 rows={id ? 1 : 2}
@@ -187,12 +188,12 @@ export function Composer() {
                 disabled={opening || readOnly}
                 readOnly={locked}
                 placeholder={placeholder()}
-                className={cn("selectable block max-h-[min(240px,35vh)] w-full resize-none bg-transparent px-1 text-body text-fg outline-none [field-sizing:content] placeholder:text-fg-subtle", !id && "min-h-11", suggestion && "placeholder:text-transparent")}
+                className={cn("selectable max-h-[min(240px,35vh)] w-full resize-none bg-transparent px-1 text-body text-fg outline-none [field-sizing:content] placeholder:text-fg-subtle", !id && "min-h-11", suggestion && "placeholder:text-transparent")}
               />
               {suggestion && (
-                <div aria-hidden data-suggestion className="pointer-events-none absolute inset-x-1 top-0 flex items-start gap-2 text-body text-fg-subtle">
+                <div aria-hidden data-suggestion className="pointer-events-none flex items-start gap-2 px-1 text-body text-fg-subtle">
                   <span className="line-clamp-2 min-w-0 break-words">{suggestion}</span>
-                  <span className="flex h-[1.55em] shrink-0 items-center gap-1 text-meta"><Kbd>Tab</Kbd>{t("suggest.accept")}</span>
+                  <span className="flex h-[1lh] shrink-0 items-center gap-1"><Kbd>Tab</Kbd><span className="text-meta">{t("suggest.accept")}</span></span>
                 </div>
               )}
             </div>

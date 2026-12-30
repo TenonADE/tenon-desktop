@@ -13,6 +13,12 @@ old="$stage/previous"
 # bootout 会结束本脚本，只能放在最后。
 finish() {
   rm -rf "$stage"
+  # 旧版可能已卡死，由独立的更新任务显示提示。文案只作为参数传给系统。
+  if (( $# )); then
+    /usr/bin/osascript -e 'on run argv' \
+      -e 'display alert "Tenon" message (item 1 of argv) as warning giving up after 120' \
+      -e 'end run' "$1" || true
+  fi
   exec launchctl bootout "gui/$UID/ade.tenon.desktop.update.${stage: -6}"
 }
 restore() {
@@ -30,7 +36,7 @@ while ((SECONDS<30)); do
   kill -0 "$pid" 2>/dev/null || break
   sleep 0.1
 done
-if kill -0 "$pid" 2>/dev/null; then finish; fi
+if kill -0 "$pid" 2>/dev/null; then finish "$3"; fi
 
 # App 退出后，macOS 会立即按原路径查它能否留下后台进程。这时包不在原处，daemon 会被结束，所以等查完再换。
 sleep 2
