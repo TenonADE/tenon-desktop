@@ -3,7 +3,7 @@ import { negotiatePeerFeatures } from "@tenonade/protocol";
 import type {
   ActivitySummary,
   AnswerDevice, AssistSettings, InstructionSettings, DelegatedFrom, Delegation, DisplayIcon, Group, LanStatus, Partner, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
-  RemoteTarget, Runtime, Session, SessionConfig, SessionItem, TrustedClient, UpdateGroup, Welcome,
+  RemoteTarget, Runtime, Session, SessionConfig, SessionItem, SessionWorktreeOptions, TrustedClient, UpdateGroup, Welcome,
 } from "@tenonade/protocol";
 import { useEffect, useMemo } from "react";
 import { create } from "zustand";
@@ -71,6 +71,8 @@ export interface Draft {
   config?: SessionConfig;
   /** 建好的对话开着自动批准。只管这一次，不记成上次的选择。 */
   unattended?: boolean;
+  /** 只供当前项目的这份草稿使用。空对象表示从当前提交创建游离工作树。 */
+  worktree?: SessionWorktreeOptions;
   /** 建好后加入的对话分组。 */
   group?: Group;
   /** 正在给哪个总管开新话题。before 是在这之前的新任务草稿，离开时恢复。 */

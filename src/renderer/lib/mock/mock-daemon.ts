@@ -1096,7 +1096,8 @@ export class MockDaemon {
     if (receipt) return this.deliver(connection, { type: "Response", requestId, result: receipt });
     try {
       const result = this.handle(connection, message.command);
-      if (["SendTurn", "SteerTurn", "OpenTopic", "Handoff", "ImportSession"].includes(message.command.type)) this.receipts.set(requestId, result as CommandResult);
+      if (["SendTurn", "SteerTurn", "OpenTopic", "Handoff", "ImportSession"].includes(message.command.type) ||
+        message.command.type === "CreateSession" && message.command.worktree) this.receipts.set(requestId, result as CommandResult);
       if (result instanceof Promise) {
         result.then((value) => this.deliver(connection, { type: "Response", requestId, result: value }), fail);
       } else this.deliver(connection, { type: "Response", requestId, result });
@@ -1422,12 +1423,19 @@ export class MockDaemon {
         this.append(sessionId, { type: "RunEnded", runId, status: "completed" });
         return session;
       }
+      case "ListWorktreeBranches": {
+        const current = this.projects.find(p => p.id === command.projectId)?.repository?.branch;
+        return { type: "ListWorktreeBranchesResult", current, branches: [...new Set([...(current ? [current] : []), "main", "feat/ui"])] };
+      }
       case "CreateSession": {
         if (command.remote) this.checkRemote(command.runtimeId, command.remote);
         const agent = this.coordinates(command.plugins);
         if (agent && command.projectId) throw commandError("InvalidArguments", "Domo 使用自己的目录，不能指定项目");
         const projectId = command.projectId ?? this.scratch(agent ? "agents" : "scratch");
         const session = this.createSession(projectId, command.runtimeId, {
+          ...(command.worktree && { workspace: {
+            path: "/worktrees/" + crypto.randomUUID(), worktree: true, branch: command.worktree.branchName,
+          } }),
           canDelegate: command.canDelegate ?? true,
           ...(command.unattended ? { unattended: true } : {}),
           ...(command.title ? { title: command.title, titleSource: "user" as const } : {}),
