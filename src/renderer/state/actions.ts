@@ -369,7 +369,9 @@ export async function setRelay(change: Omit<SetRelay, "type">) {
   return relayStatus;
 }
 
-export const createPairingOffer = () => clientFor(LOCAL_HOST).request({ type: "CreatePairingOffer" });
+export const createPairingOffer = (crossNetwork?: boolean) =>
+  clientFor(LOCAL_HOST).request({ type: "CreatePairingOffer", ...(crossNetwork !== undefined && { crossNetwork }) });
+export const exportRelayKey = () => clientFor(LOCAL_HOST).request({ type: "ExportRelayKey" });
 
 export async function listTrustedClients() {
   const { clients } = await clientFor(LOCAL_HOST).request({ type: "ListTrustedClients" });

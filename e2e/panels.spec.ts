@@ -407,7 +407,7 @@ test("远端面板 · 从已配对的电脑读取网页，断线后自动恢复�
       const page = await start();
       const nav = page.getByRole("navigation");
       await expect(nav.getByText("local")).toBeVisible();
-      const url = new URL(tenon(remote, "pair").link);
+      const url = new URL(tenon(remote, "pair", "--configured").link);
       url.searchParams.delete("addr");
       url.searchParams.set("addr", `127.0.0.1:${port}`);
       await openAddComputer(page);

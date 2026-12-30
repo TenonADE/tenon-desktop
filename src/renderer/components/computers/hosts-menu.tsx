@@ -1,4 +1,4 @@
-import { DevicesIcon, PlusIcon, StackIcon } from "@/components/ui/icons.gen";
+import { DevicesIcon, PlusIcon, StackIcon, LinkSimpleIcon } from "@/components/ui/icons.gen";
 import { useShallow } from "zustand/react/shallow";
 import { railButton } from "@/components/rail-button";
 import { useNeeds } from "@/components/sidebar/needs-you";
@@ -75,6 +75,9 @@ export function HostsMenu() {
           <div className="mx-2 my-1 h-px bg-line" />
           <MenuItem onClick={() => useShell.setState({ addingHost: true })}>
             <span className="size-icon" /><PlusIcon className="size-icon-toolbar text-fg-muted" />{t("host.add")}
+          </MenuItem>
+          <MenuItem disabled={hosts.local.connection.status !== "open"} onClick={() => useShell.setState({ invitingHost: true })}>
+            <span className="size-icon" /><LinkSimpleIcon className="size-icon-toolbar text-fg-muted" />{t("invite.local")}
           </MenuItem>
         </div>
       </MenuPopup>

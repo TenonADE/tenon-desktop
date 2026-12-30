@@ -1245,13 +1245,20 @@ export class MockDaemon {
         return { type: "LanStatus", enabled: this.lanEnabled, port: 43127 };
       case "GetLanStatus":
         return { type: "LanStatus", enabled: this.lanEnabled, port: 43127 };
+      case "ExportRelayKey":
+        if (!this.relay.url || !this.relayToken) throw commandError("RelayTokenRequired", "No key");
+        return { type: "RelayKeyBackup", url: this.relay.url, accessToken: this.relayToken };
       case "CreatePairingOffer":
+        if (command.crossNetwork && !this.relay.enabled) {
+          this.relayToken = "k".repeat(32);
+          this.relay = { type: "RelayStatus", enabled: true, url: "wss://relay.tenon.fans", full: true, tier: "full", state: "online" };
+        } else if (command.crossNetwork === false) this.lanEnabled = true;
         if (!this.lanEnabled && !this.relay.enabled) throw commandError("LanDisabled", "LAN and relay disabled");
         return {
           type: "PairingOfferResult", expiresAt: Date.now() + 300_000,
           link: "tenon://pair?v=1&id=demo&pk=NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc&secret=AAECAwQFBgcICQoLDA0ODw"
             + (this.lanEnabled ? "&addr=127.0.0.1%3A43127" : "")
-            + (this.relay.enabled ? `&relay=${encodeURIComponent(this.relay.url!)}&route=rt-botitheiydra4nmbie6j2ao3hutvqcanqyics3kivqxe6by7k4eq` : ""),
+            + (this.relay.enabled && command.crossNetwork !== false ? `&relay=${encodeURIComponent(this.relay.url!)}&route=rt-botitheiydra4nmbie6j2ao3hutvqcanqyics3kivqxe6by7k4eq` : ""),
         };
       case "GetDirectAssist":
       case "SetDirectAssist":
@@ -1260,7 +1267,9 @@ export class MockDaemon {
       case "GetRelayStatus":
         return this.relay;
       case "SetRelay": {
-        const { enabled, url = this.relay.url, accessToken, full = this.relay.full } = command;
+        const { enabled, url = this.relay.url } = command;
+        const accessToken = command.autoIssue || command.claimCode ? "k".repeat(32) : command.accessToken;
+        const full = command.autoIssue || command.claimCode ? true : command.full ?? this.relay.full;
         if (!url) throw commandError("RelayNotConfigured", "Relay not configured");
         if (!/^wss?:\/\/[^/]+$/.test(url) || (accessToken !== undefined && accessToken.length < 32)) throw commandError("InvalidArguments", "Invalid relay address or token");
         if (full !== false && accessToken === undefined && (url !== this.relay.url || !this.relayToken)) throw commandError("RelayTokenRequired", "Relay token required");

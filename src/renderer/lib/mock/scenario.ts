@@ -733,7 +733,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     ],
     runStartDelayMs: 900,
     features: { sessionWorktree: true, plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, readSync: true, sessionImport: true, builtinPlugins: true,
-      lanControl: true, relayControl: true, relayService: true, directAssist: true, projectDirectories: true, projectSetup: true, assistSettings: true, inputSuggestions: true, attachments: true,
+      lanControl: true, relayControl: true, relayService: true, relayEnrollment: true, directAssist: true, projectDirectories: true, projectSetup: true, assistSettings: true, inputSuggestions: true, attachments: true,
       inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, backgroundTasks: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true, questionCards: true, questionSkipping: true, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true, proxySettings: true, sessionDeletion: true },
     files: demoFiles,
     remoteRuntimes,

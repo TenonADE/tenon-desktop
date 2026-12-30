@@ -296,7 +296,7 @@ async function startInstalled(home: string, name: string, runtime?: string) {
   if (runtime) symlinkSync(installed, join(home, "runtime/current"));
   const child = fork(join(root, "dist/cli.js"), ["daemon", "start"], { env: { ...process.env, TENON_HOME: home, HOME: home } });
   await once(child, "message", { signal: AbortSignal.timeout(15_000) });
-  const invite = new URL(tenon(home, "pair").link);
+  const invite = new URL(tenon(home, "pair", "--configured").link);
   invite.searchParams.set("addr", "127.0.0.1:" + port);
   return { child, invite: invite.toString() };
 }

@@ -53,6 +53,7 @@ interface ShellState {
   history: boolean;
   /** 添加电脑的弹窗。 */
   addingHost: boolean;
+  invitingHost?: boolean;
   /** 正要移除的电脑。 */
   removingHost?: string;
   /** 正要移除的项目。 */
