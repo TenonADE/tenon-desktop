@@ -114,7 +114,7 @@ function fixture() {
   return { root, desktop, calls, commits, source, output, verify, run, signed };
 }
 
-it("主进程图片拦截表的三个私网段可打包，具体地址、错配前缀及其他文件仍被拦截", () => {
+it("主进程和 daemon 的公开网段表可打包，具体地址、错配前缀及其他文件仍被拦截", () => {
   const { desktop } = fixture();
   mkdirSync(join(desktop, "out/main"));
   mkdirSync(join(desktop, "dist/daemon"), { recursive: true });
@@ -130,6 +130,14 @@ it("主进程图片拦截表的三个私网段可打包，具体地址、错配�
     expect(scan().stderr).toContain("产物含内网地址");
   }
   writeFileSync(main, table);
+  mkdirSync(join(desktop, "dist/daemon/dist/api"), { recursive: true });
+  const daemon = join(desktop, "dist/daemon/dist/api/network.js");
+  const subnets = '    ["10.0.0.0", 8], ["172.16.0.0", 12], ["192.168.0.0", 16], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16],';
+  writeFileSync(daemon, subnets);
+  expect(scan().status).toBe(0);
+  writeFileSync(daemon, subnets + ' "10.2.3.4"');
+  expect(scan().stderr).toContain("产物含内网地址");
+  writeFileSync(daemon, subnets);
   writeFileSync(join(desktop, "dist/daemon/index.js"), table);
   expect(scan().stderr).toContain("产物含内网地址");
 }, 30000);
