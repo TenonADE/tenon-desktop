@@ -1,7 +1,7 @@
 // 由 install.sh 用刚校验的私有 Node 执行。安装不打开网络接入，也不修改 shell 配置。
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync,
+import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync,
   renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -185,17 +185,43 @@ async function install() {
   }
 }
 
-async function report() {
-  const local = join(homedir(), ".local/bin");
-  let command = cli;
-  if (home === join(homedir(), ".tenon")) {
+// 安装脚本经管道运行，不能替用户改父 shell。只打印命令，由用户决定是否持久化。
+export function cliUsage(file) {
+  const dir = dirname(file);
+  const standard = dir === join(homedir(), ".tenon/bin");
+  const command = '"' + file + '"';
+  // 快捷方式也可能抢占同名命令。创建前按 PATH 顺序查找，不执行找到的程序。
+  const locate = () => run("/bin/sh", "-c", "command -v tenon || :");
+  const found = locate();
+  if (found && (!existsSync(found) || realpathSync(found) !== realpathSync(file))) {
+    return { command, hint: "PATH 中已有其他 tenon，已保留。请使用下面的完整路径。" };
+  }
+  if (standard) {
+    const local = join(homedir(), ".local/bin");
     try {
       const shortcut = join(local, "tenon");
       mkdirSync(local, { recursive: true });
-      if (!info(shortcut)) symlinkSync(cli, shortcut);
-      if (info(shortcut).isSymbolicLink() && readlinkSync(shortcut) === cli && process.env.PATH.split(":").includes(local)) command = "tenon";
-    } catch { /* 同名命令或 PATH 不可写时显示实际入口 */ }
+      if (!info(shortcut)) symlinkSync(file, shortcut);
+    } catch { /* 快捷方式不可用时仍可直接使用安装目录 */ }
   }
+  if (found || (standard && locate())) return { command: "tenon" };
+  const path = standard ? "$HOME/.tenon/bin" : dir;
+  const shell = basename(process.env.SHELL ?? "");
+  const intro = "PATH 中找不到 tenon。复制执行下一行即可在当前和新终端使用 tenon";
+  if (shell === "fish") return { command, hint: intro + '。\nfish_add_path "' + path + '"' };
+  let rc = shell === "zsh" ? 'rc="${ZDOTDIR:-$HOME}/.zshrc"' : "rc=~/.profile";
+  if (shell === "bash") {
+    // 由粘贴命令的 Bash 判断登录方式，沿用它会读取的第一个登录文件。
+    const login = [".bash_profile", ".bash_login", ".profile"].find(profile => existsSync(join(homedir(), profile))) ?? ".bash_profile";
+    rc = `rc=~/.bashrc; shopt -q login_shell && rc=~/${login}`;
+  }
+  const line = 'export PATH="' + path + ':$PATH"';
+  const save = `(${rc}; line='${line.replaceAll("'", "'\\''")}'; grep -Fqx "$line" "$rc" 2>/dev/null || printf '\\n%s\\n' "$line" >> "$rc")`;
+  return { command, hint: `${intro}（会写入 shell 启动文件）。\n${save} && ${line}` };
+}
+
+async function report() {
+  const { command, hint } = cliUsage(cli);
   const status = tenon("daemon", "status");
   check(status.running, "后台服务没有运行");
   console.log("Tenon 已安装 · " + tenon("peer", "identity").name + " · " + status.version);
@@ -217,8 +243,11 @@ async function report() {
     agents = tenon("runtime", "list").runtimes;
   }
   console.log("Agent · " + agents.map(r => r.harness + " " + (labels[r.discoveryStatus] ?? "")).join("、"));
-  console.log("邀请设备请执行 " + (command.includes(" ") ? '"' + command + '"' : command) + " pair");
+  if (hint) console.log(hint);
+  console.log("邀请设备请执行 " + command + " pair");
 }
 
-try { await install(); await report(); }
-catch (error) { console.error(error.message); process.exitCode = 1; }
+if (import.meta.main) {
+  try { await install(); await report(); }
+  catch (error) { console.error(error.message); process.exitCode = 1; }
+}
