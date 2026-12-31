@@ -18,7 +18,7 @@ import { useTheme } from "@/theme";
 import { RequestError } from "@/lib/client";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
-import { errorCode, errorText, openSession, openWorkbenchChat, workbenchDraft } from "@/state/actions";
+import { errorCode, errorText, openSession, openWorkbenchChat, workbenchDraft, type Conversion } from "@/state/actions";
 import { clientFor } from "@/state/connections";
 import { openSnapshot, usePanels } from "@/state/panels";
 import { useApp } from "@/state/store";
@@ -125,11 +125,11 @@ export function ArtifactPanel({ hostId, artifactId, title, version, globalPage, 
   // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [hostId, artifactId, version, latest, attempt, unavailable, queued]);
 
-  function chat(text?: string) {
+  function chat(conversion?: Conversion) {
     if (!info) return;
     const place = artifactChatPlace(hostId, info, filter);
     useApp.setState({ artifactSelection: undefined });
-    workbenchDraft(place.hostId, place.projectId ?? null, "artifact", info, text, hostId);
+    workbenchDraft(place.hostId, place.projectId ?? null, "artifact", info, conversion, hostId);
   }
   function edit(next: NoteEdit) {
     if (!original) setOriginal({ ...next, ...next.original });
@@ -224,9 +224,9 @@ export function ArtifactPanel({ hostId, artifactId, title, version, globalPage, 
         <Menu>
           <MenuTrigger render={<Button size="sm" />}>{t("artifacts.convert")}<CaretDownIcon /></MenuTrigger>
           <MenuPopup align="end">
-            <MenuItem onClick={() => chat(t("notes.extractPrompt"))}><ListChecksIcon />{t("notes.extract")}</MenuItem>
-            {info.kind === "html" && <MenuItem onClick={() => chat(t("artifacts.notePrompt"))}><NotePencilIcon />{t("artifacts.makeNote")}</MenuItem>}
-            {info.kind === "note" && <MenuItem onClick={() => chat(t("artifacts.pagePrompt"))}><GlobeIcon />{t("artifacts.makePage")}</MenuItem>}
+            <MenuItem onClick={() => chat("todos")}><ListChecksIcon />{t("notes.extract")}</MenuItem>
+            {info.kind === "html" && <MenuItem onClick={() => chat("note")}><NotePencilIcon />{t("artifacts.makeNote")}</MenuItem>}
+            {info.kind === "note" && <MenuItem onClick={() => chat("page")}><GlobeIcon />{t("artifacts.makePage")}</MenuItem>}
           </MenuPopup>
         </Menu>
         <Button variant="primary" size="sm" onClick={() => chat()}>{t("notes.chat")}</Button>
