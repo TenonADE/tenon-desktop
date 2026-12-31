@@ -21,6 +21,17 @@ export const mentionRanges = (text: string, names: string[]) =>
     title: match[1]!, start: match.index, end: match.index + match[0].length,
   })) : [];
 
+/** 已发送的引用只定位唯一的完整标题，其他引用保留为独立入口。 */
+export function sentMentionStarts(text: string, titles: string[], otherNames: string[]) {
+  const names = [...titles, ...otherNames].filter(Boolean);
+  const positions = new Map<string, number | undefined>();
+  for (const { title, start, end } of mentionRanges(text, names)) {
+    if (/[a-zA-Z0-9_.+-]/.test(text[start - 1] ?? "") || /[\p{L}\p{N}_]/u.test(text[end] ?? "")) continue;
+    positions.set(title, positions.has(title) ? undefined : start);
+  }
+  return titles.map(title => names.indexOf(title) === names.lastIndexOf(title) ? positions.get(title) : undefined);
+}
+
 /** 摘要只保留标题，Markdown 另传文件链接的渲染方式和代码范围。 */
 export function codexText(text: string, markdown?: {
   inCode(at: number): boolean;

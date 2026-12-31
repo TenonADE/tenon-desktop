@@ -53,16 +53,46 @@ afterEach(() => {
   back.mockClear();
 });
 
+it("本机和跨机对话只在原文中出现一次，按发送时的标题跳转，保留搭档和复制原文", () => {
+  const text = "让 @编辑 对照 @准备发布 和 @Tenon 产品功能展示，@其他 不处理";
+  const html = render({
+    text, references: ["p"], referenceTitles: { p: "准备发布" },
+    remoteReferences: [{ peerId: "peer", sessionId: "r", title: "Tenon 产品功能展示" }],
+    partners: [{ id: "edit", name: "编辑" }],
+  });
+  expect(html.replace(/<[^>]*>/g, "")).toBe(text);
+  expect(html).toMatch(/data-message-text.*data-partner.*@编辑.*text-link[^>]*>@准备发布<.*text-link[^>]*>@Tenon 产品功能展示</);
+  expect(copy).toBe(text);
+});
+
+it("改名后仍高亮发送时的标题，手打的新标题保持原文", () => {
+  const text = "把 @标题 A 改成 @准备发布";
+  const html = render({ text, references: ["p"], referenceTitles: { p: "标题 A" } });
+  expect(html).toMatch(/把 <span data-reference="2"[^>]*>@标题 A<\/span> 改成 @准备发布<\/span>/);
+  expect(html.replace(/<[^>]*>/g, "")).toBe(text);
+  expect(copy).toBe(text);
+});
+
+it("找不到唯一位置的引用留在正文后，不能给同名或手打的词绑定错误的对话", () => {
+  const text = "参考 @准备发布 和 @准备发布，邮件 test@发布";
+  const html = render({
+    text, references: ["p"], referenceTitles: { p: "准备发布" },
+    remoteReferences: [{ peerId: "peer", sessionId: "r", title: "发布" }],
+  });
+  expect(html).toContain(text + "</span>");
+  expect(html).toMatch(/邮件 test@发布.*@准备发布.*@发布 · 另一台电脑/);
+});
+
 it.each([false, true])("只收正文，展开后重建仍展开，收起时回到原消息（来源卡 %s）", card => {
   const show = () => render({
     replyFrom: card ? "p" : undefined,
-    references: ["p"], remoteReferences: [{ peerId: "peer", sessionId: "remote", title: "远端引用" }],
+    references: ["p"], referenceTitles: { p: "准备发布" }, remoteReferences: [{ peerId: "peer", sessionId: "remote", title: "远端引用" }],
     attachments: [{ id: "a", name: "说明.txt", mimeType: "text/plain", size: 6 }],
     startedAt: 1000, partners: [{ id: "edit", name: "编辑" }, { id: "review", name: "校对" }],
   });
   const html = show();
   expect(html.includes("bg-mine")).toBe(!card);
-  expect(html).toMatch(/说明.txt.*@准备发布.*@远端引用.*data-folded="u\/text".*tn-clamp/s);
+  expect(html).toMatch(/说明.txt.*data-folded="u\/text".*tn-clamp.*@准备发布.*@远端引用/s);
   expect(html).toMatch(/展开全部.*@编辑.*@校对.*<time/s);
   expect(copy).toBe(item.text);
   toggle();
@@ -157,7 +187,39 @@ it("搜索命中预览以下的文字才展开，命中可见部分保留收起�
   expect(render({})).not.toContain("tn-clamp");
 });
 
-it("产物引用在气泡中显示可点击的胶囊", () => {
+it("正文里的产物、笔记和待办各显示一次，保留原始标题和复制内容", () => {
+  const text = "请 @编辑 对照 @首页、@需求 与 @验收，参考 @对话";
+  const html = render({
+    text, partners: [{ id: "p", name: "编辑" }], references: ["p"], referenceTitles: { p: "对话" },
+    resourceReferences: [
+      { pluginId: "workbench", kind: "note", id: "n", title: "需求" },
+      { pluginId: "workbench", kind: "todo", id: "t", title: "验收" },
+      { pluginId: "workbench", kind: "artifact", id: "a", title: "首页" },
+    ],
+  });
+  expect(html.replace(/<[^>]*>/g, "")).toBe(text);
+  expect(html.match(/data-reference=/g)).toHaveLength(4);
+  expect(copy).toBe(text);
+});
+
+it("同名工作台入口标出类型，聊笔记的独立卡片不吸附到手打的同名文字", () => {
+  const text = "对照 @首页 和 @首页";
+  const html = render({ text, resourceReferences: [
+    { pluginId: "workbench", kind: "note", id: "n", title: "首页" },
+    { pluginId: "workbench", kind: "todo", id: "t", title: "首页" },
+  ] });
+  expect(html).toMatch(/对照 @首页 和 @首页.*笔记 · @首页.*待办 · @首页/);
+  const card = render({ text: "请打开 @首页", resourceReferences: [
+    { pluginId: "workbench", kind: "note", id: "n", title: "首页", card: true },
+  ] });
+  expect(card).not.toContain("data-reference=");
+  expect(card).toMatch(/<button[^>]*>.*首页.*笔记.*<\/button>.*请打开 @首页/);
+  const linked = render({ text: "参考 @首页", references: ["p"], referenceTitles: { p: "首页" },
+    resourceReferences: [{ pluginId: "workbench", kind: "note", id: "n", title: "首页", card: true }] });
+  expect(linked).toMatch(/参考 <span data-reference="3"[^>]*>@首页<\/span>/);
+});
+
+it("正文外的产物保留独立入口", () => {
   const html = render({ text: "请打开", resourceReferences: [{ pluginId: "workbench", kind: "artifact", id: "a", title: "首页" }] });
-  expect(html).toMatch(/<button[^>]*>[^]*@首页<\/span><\/button>/);
+  expect(html).toMatch(/<button[^>]*>[^]*@首页<\/button>/);
 });

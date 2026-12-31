@@ -3,6 +3,7 @@ import { useT } from "@/i18n";
 import { artifactsEnabled } from "@/state/artifacts";
 import { openNotePanel, openSnapshot } from "@/state/panels";
 import { LocalMark } from "./ui/place-icons";
+import { MentionLink } from "./mention-link";
 import { LOCAL_HOST, oneComputer, useApp } from "@/state/store";
 import { deviceHost, deviceName, noteSource, openTodo, todosOnline } from "@/state/workbench";
 
@@ -19,8 +20,9 @@ export function WorkbenchComputer({ chat, hostId, deviceId, name }: {
 
 export const resourceIcons = { todo: ListChecksIcon, note: NotePencilIcon, artifact: StackIcon };
 
-export function WorkbenchLink({ hostId: chat, deviceId, name, kind, id, title, card, draft }: {
+export function WorkbenchLink({ hostId: chat, deviceId, name, kind, id, title, card, draft, mention }: {
   hostId: string; deviceId?: string; name?: string; kind: keyof typeof resourceIcons; id: string; title: string; card?: boolean; draft?: boolean;
+  mention?: { start?: number; hidden?: boolean };
 }) {
   const t = useT();
   const host = useApp(s => deviceId ? deviceHost(s.hosts, deviceId) : s.hosts[chat]);
@@ -33,12 +35,20 @@ export function WorkbenchLink({ hostId: chat, deviceId, name, kind, id, title, c
   const deleted = enabled && (kind === "todo" ? !todo && host?.todoStatus === "ready"
     : kind === "note" ? !note && host?.noteStatus === "ready" : host?.removedArtifacts?.has(id) || !artifact && host?.artifactStatus === "ready");
   const label = todo?.title ?? note?.title ?? artifact?.title ?? title;
+  const open = !host || !enabled || deleted ? undefined : () =>
+    kind === "artifact" ? openSnapshot(host.id, id, label) : kind === "note" ? openNotePanel(host.id, id, label) : openTodo(host.id, id);
+  if (mention) {
+    const computer = host?.name ?? name;
+    const type = t(kind === "artifact" ? "artifacts.title" : kind === "note" ? "notes.title" : "workbench.todos");
+    const target = [type, "@" + title, deviceId && computer].filter(Boolean).join(" · ");
+    return <MentionLink {...mention} label={"@" + title} name={target}
+      hint={deleted ? t("workbench.deleted") : computer} open={open} />;
+  }
   const description = !draft ? t(kind === "note" ? "notes.title" : "workbench.todos") : note ? t("notes.ref", { source: noteSource(note) || t("notes.self"), count: note.imageCount })
     : todo?.note ? t("workbench.fromNote", { title: todo.note.title })
     : project ? t("workbench.projectTodo", { name: project.name })
     : todo && !todo.projectId ? t("workbench.globalTodo") : t(kind === "note" ? "notes.title" : "workbench.todos");
-  return <button type="button" disabled={!enabled || !!deleted} title={label}
-    onClick={() => kind === "artifact" ? openSnapshot(host!.id, id, label) : kind === "note" ? openNotePanel(host!.id, id, label) : openTodo(host!.id, id)}
+  return <button type="button" disabled={!open} title={label} onClick={open}
     className={card ? "flex min-w-0 flex-1 items-center gap-2 text-left text-ui text-fg enabled:hover:text-link" :
       "flex min-w-0 items-center gap-1 text-meta enabled:hover:underline"}>
     <Icon className={card ? "size-icon-toolbar shrink-0 text-fg-muted" : "size-icon-sm shrink-0"} />
