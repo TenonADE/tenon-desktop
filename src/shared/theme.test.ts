@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accentTokens, contrast, DEFAULT_PREFERENCE, themeCss, themePreference } from "./theme";
+import { accentTokens, contrast, DEFAULT_PREFERENCE, over, themeCss, themePreference, type BuiltinTheme } from "./theme";
 import { builtinThemes } from "./theme-tokens.gen";
 
 describe("外观偏好", () => {
@@ -29,8 +29,26 @@ describe("主题样式", () => {
       const block = css.split(`(prefers-color-scheme: ${mode})`)[1]!.split("}")[0]!;
       for (const [name, value] of Object.entries(palette)) expect(block).toContain(`--tn-${name.replaceAll(".", "-")}:${value};`);
       const link = /--mine-link:(#[\da-f]{6});/.exec(block)![1]!;
-      expect(contrast(link, palette["surface.mine"])).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(link, palette["surface.mine-top"])).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(link, over(palette["surface.mine"], palette["wall.base"]))).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(link, over(palette["surface.mine-top"], palette["wall.base"]))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("内置主题的强调色和我的消息底可区分，消息链接可读", () => {
+    for (const themeId of Object.keys(builtinThemes) as BuiltinTheme[]) {
+      for (const tone of ["soft", "strong"] as const) {
+        const css = themeCss({ ...DEFAULT_PREFERENCE, themeId, tone });
+        for (const mode of ["light", "dark"] as const) {
+          const palette = builtinThemes[themeId][tone][mode];
+          const block = css.split(`(prefers-color-scheme: ${mode})`)[1]!.split("}")[0]!;
+          const link = /--mine-link:(#[\da-f]{6});/.exec(block)![1]!;
+          for (const token of ["surface.mine", "surface.mine-top"] as const) {
+            const fill = over(palette[token], palette["wall.base"]);
+            expect(contrast(palette["accent.default"], fill), `${themeId} ${tone} ${mode} ${token}`).toBeGreaterThanOrEqual(2.6);
+            expect(contrast(link, fill)).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+      }
     }
   });
 

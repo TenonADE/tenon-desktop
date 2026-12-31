@@ -55,6 +55,12 @@ const mix = (from: string, to: string, ratio: number) => {
   return "#" + parse(from).map((c, i) => Math.round(c + (target[i]! - c) * ratio).toString(16).padStart(2, "0")).join("");
 };
 
+/** 将半透明色叠在不透明的底色上。 */
+export function over(top: string, under: string): string {
+  const alpha = top.length > 7 ? parseInt(top.slice(7), 16) / 255 : 1;
+  return mix(under, top, alpha);
+}
+
 function shift(color: string, to: string, done: (color: string) => boolean): string {
   for (let step = 0; step < 100 && !done(color); step++) color = mix(color, to, 0.06);
   return color;
@@ -83,8 +89,9 @@ export function themeCss({ themeId, tone, accent }: ThemePreference): string {
     const values = accent ? { ...own, ...accentTokens(accent, own, mode) } : own;
     const lines = Object.entries(values).map(([token, value]) => `--tn-${token.replaceAll(".", "-")}:${value};`).join("");
     // 我的消息里的链接单独调到看得清，不改变其余页面的链接。
+    const mines = [values["surface.mine"], values["surface.mine-top"]].map((fill) => over(fill, values["wall.base"]));
     const mineLink = shift(values["accent.link"], mode === "light" ? "#000000" : "#ffffff",
-      (color) => contrast(color, values["surface.mine"]) >= 4.5 && contrast(color, values["surface.mine-top"]) >= 4.5);
+      (color) => mines.every((mine) => contrast(color, mine) >= 4.5));
     return `@media (prefers-color-scheme: ${mode}){:root{${lines}--mine-link:${mineLink};}}`;
   };
   return block("light") + block("dark");
@@ -93,6 +100,6 @@ export function themeCss({ themeId, tone, accent }: ThemePreference): string {
 /** 小样显示主题原色，不带自选强调色。 */
 export function themeSample({ tone }: ThemePreference, themeId: BuiltinTheme): Record<string, string> {
   const { light, dark } = builtinThemes[themeId][tone];
-  const tokens = ["wall.base", "wall.top-left", "wall.top-right", "wall.bottom-right", "surface.mine", "surface.card", "accent.default", "accent.vivid"] as const;
+  const tokens = ["wall.base", "wall.top-left", "wall.top-right", "wall.bottom-right", "surface.mine", "surface.card", "border.mine", "border.card", "accent.default", "accent.vivid"] as const;
   return Object.fromEntries(tokens.map((token) => [`--tn-${token.replaceAll(".", "-")}`, `light-dark(${light[token]}, ${dark[token]})`]));
 }
