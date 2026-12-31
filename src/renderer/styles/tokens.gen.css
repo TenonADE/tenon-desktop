@@ -8,14 +8,14 @@
   --tn-surface-app: #e9e9ec;
   --tn-surface-sunken: #f6f6f8;
   --tn-surface-raised: #f8f8f9;
-  --tn-surface-card: #f8f8f9cc;
+  --tn-surface-card: #f9fafcc2;
   --tn-surface-field: #ededf0;
   --tn-surface-code: #efeff2;
   --tn-surface-block: #ffffff;
   --tn-surface-popover: #ffffff;
   --tn-surface-tray: #f1f1f3cc;
-  --tn-surface-mine-top: #e3e3e8;
-  --tn-surface-mine: #dbdbe1;
+  --tn-surface-mine-top: #fafbfde6;
+  --tn-surface-mine: #f4f6f8d8;
   --tn-surface-input: #0000001a; /** 卡片内的文本输入底 */
   --tn-surface-input-popover: #e5e5e8; /** 弹窗、菜单和底部弹层中的文本输入底 */
   --tn-surface-selected: #232f3d13; /** 选中底：卡片、面板和菜单里的列表行、标签。中性，不随主题变 */
@@ -34,18 +34,18 @@
   --tn-wall-field: #ffffff80; /** 直接在背景上的搜索框和胶囊 */
   --tn-wall-line: #1a2f4621; /** 直接在背景上的分割线 */
   --tn-wall-veil: #ffffff8c; /** 回复不显示成卡片时，对话区背景上叠的一层 */
-  --tn-border-card: #1b1b260d;
-  --tn-border-mine: #1b1b260a;
+  --tn-border-card: #1b1b2614;
+  --tn-border-mine: #1b1b262e;
   --tn-border-subtle: #00000012; /** 分隔线 */
   --tn-border-strong: #00000026;
   --tn-border-highlight: #ffffff26; /** 弹窗、菜单和新对话按钮顶部内侧的亮线 */
-  --tn-border-card-top: #ffffff00; /** 背景上的卡片顶部内侧的亮线 */
-  --tn-border-mine-top: #ffffff73; /** 我的消息顶部内侧的亮线 */
+  --tn-border-card-top: #ffffffe0; /** 背景上的卡片顶部内侧的亮线 */
+  --tn-border-mine-top: #ffffffeb; /** 我的消息顶部内侧的亮线 */
   --tn-shade-contact: #1b1b260a;
   --tn-shade-near: #1b1b260a;
   --tn-shade-far: #1b1b261f;
   --tn-shade-mine-contact: #1b1b260d;
-  --tn-shade-mine-far: #1b1b2629;
+  --tn-shade-mine-far: #1b1b261f;
   --tn-space-4: 4px;
   --tn-space-8: 8px;
   --tn-space-12: 12px;
@@ -232,14 +232,14 @@
     --tn-surface-app: #131315;
     --tn-surface-sunken: #1f1f22;
     --tn-surface-raised: #232325;
-    --tn-surface-card: #23232599;
+    --tn-surface-card: #1b1c1e96;
     --tn-surface-field: #2c2c2f;
     --tn-surface-code: #19191c;
     --tn-surface-block: #1f1f22;
     --tn-surface-popover: #2d2d30;
     --tn-surface-tray: #1a1a1c99;
-    --tn-surface-mine-top: #47474e;
-    --tn-surface-mine: #3f3f45;
+    --tn-surface-mine-top: #2c2d30bf;
+    --tn-surface-mine: #28292bad;
     --tn-surface-input: #ffffff1a;
     --tn-surface-input-popover: #19191c;
     --tn-surface-selected: #ffffff16;
@@ -257,18 +257,18 @@
     --tn-wall-field: #ffffff14;
     --tn-wall-line: #ffffff1a;
     --tn-wall-veil: #00000000;
-    --tn-border-card: #ffffff0a;
-    --tn-border-mine: #ffffff00;
+    --tn-border-card: #ffffff14;
+    --tn-border-mine: #ffffff2b;
     --tn-border-subtle: #ffffff14;
     --tn-border-strong: #ffffff26;
     --tn-border-highlight: #ffffff14;
-    --tn-border-card-top: #ffffff0d;
-    --tn-border-mine-top: #ffffff1c;
+    --tn-border-card-top: #ffffff1a;
+    --tn-border-mine-top: #ffffff24;
     --tn-shade-contact: #00000052;
     --tn-shade-near: #00000000;
     --tn-shade-far: #0000008c;
     --tn-shade-mine-contact: #00000052;
-    --tn-shade-mine-far: #0000008c;
+    --tn-shade-mine-far: #000000a6;
     --tn-avatar-blue-tint: #1d3a55;
     --tn-avatar-indigo-tint: #2b2f5c;
     --tn-avatar-pink-tint: #4c2436;

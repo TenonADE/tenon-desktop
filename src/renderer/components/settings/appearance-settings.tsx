@@ -92,8 +92,8 @@ export function BuiltinThemes() {
       >
         <span style={themeSample(theme, id) as CSSProperties}
           className={cn("wall relative h-23 w-full rounded-md inset-ring inset-ring-line-subtle outline-offset-2 outline-focus group-focus-visible:outline-2", selected && "outline-2")}>
-          <i className="absolute top-3 right-2 h-3.75 w-[54%] rounded-full bg-mine" />
-          <i className="absolute top-8.5 left-2 h-3.75 w-[62%] rounded-full bg-card" />
+          <i className="absolute top-3 right-2 h-3.75 w-[54%] rounded-full bg-mine inset-ring inset-ring-[var(--tn-border-mine)]" />
+          <i className="absolute top-8.5 left-2 h-3.75 w-[62%] rounded-full bg-card ring-1 ring-[var(--tn-border-card)]" />
           <i className="absolute right-2 bottom-2.25 size-4.5 rounded-full bg-vivid" />
         </span>
         <span className="max-w-full truncate">{t(`theme.${id}`)}</span>

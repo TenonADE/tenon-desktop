@@ -30,11 +30,16 @@
   display: none;
 }
 
-/* 我的消息比卡片深，里面的链接和次要文字另取看得清的颜色。 */
+/* 我的消息里的链接和次要文字使用单独校验的颜色。 */
 .bg-mine {
   --tn-accent-link: var(--mine-link);
   --tn-text-secondary: var(--tn-text-mine-secondary);
   --tn-text-tertiary: var(--tn-text-mine-secondary);
+}
+
+/* 半透明渐变不再叠一层 bg-mine 纯色底，避免二次叠色变实。 */
+.bg-mine.bg-linear-to-b {
+  background-color: transparent;
 }
 
 /* 远阴影向下伸出约 40px，虚拟行和拼接处都要留够。 */
