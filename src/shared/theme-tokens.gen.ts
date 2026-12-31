@@ -315,41 +315,6 @@ export const fixedTokens = {
     "light": "999px",
     "dark": "999px"
   },
-  "tool.read": {
-    "type": "color",
-    "light": "#3c9ce8",
-    "dark": "#3c9ce8"
-  },
-  "tool.search": {
-    "type": "color",
-    "light": "#8774e1",
-    "dark": "#8774e1"
-  },
-  "tool.edit": {
-    "type": "color",
-    "light": "#f0922b",
-    "dark": "#f0922b"
-  },
-  "tool.exec": {
-    "type": "color",
-    "light": "#1f9d8a",
-    "dark": "#1f9d8a"
-  },
-  "tool.think": {
-    "type": "color",
-    "light": "#b5860f",
-    "dark": "#b5860f"
-  },
-  "tool.other": {
-    "type": "color",
-    "light": "#c75f9b",
-    "dark": "#c75f9b"
-  },
-  "tool.fail": {
-    "type": "color",
-    "light": "#e5534b",
-    "dark": "#e5534b"
-  },
   "avatar-image.light": {
     "type": "color",
     "light": "#ffffff",
@@ -579,6 +544,41 @@ export const fixedTokens = {
     "type": "color",
     "light": "#2f7ff0",
     "dark": "#5b9dff"
+  },
+  "tool.read": {
+    "type": "color",
+    "light": "#4c7da8",
+    "dark": "#6fa4cf"
+  },
+  "tool.search": {
+    "type": "color",
+    "light": "#6f5fb0",
+    "dark": "#9888d9"
+  },
+  "tool.edit": {
+    "type": "color",
+    "light": "#a56c30",
+    "dark": "#cf985c"
+  },
+  "tool.exec": {
+    "type": "color",
+    "light": "#368073",
+    "dark": "#56b0a0"
+  },
+  "tool.think": {
+    "type": "color",
+    "light": "#927630",
+    "dark": "#c2a65c"
+  },
+  "tool.other": {
+    "type": "color",
+    "light": "#9c6084",
+    "dark": "#bd80a5"
+  },
+  "tool.fail": {
+    "type": "color",
+    "light": "#be423b",
+    "dark": "#e57770"
   },
   "shadow.1": {
     "type": "shadow",

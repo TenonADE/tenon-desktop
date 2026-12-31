@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
-import { themeSample, type Appearance, type BuiltinTheme, type TextSize, type Tone, type ToolIcons } from "../../../shared/theme";
+import { themeSample, TOOL_ICON_STYLES, type Appearance, type BuiltinTheme, type StepStyle, type TextSize, type Tone, type ToolIcons } from "../../../shared/theme";
 import { builtinThemes } from "../../../shared/theme-tokens.gen";
-import { ToolIcon } from "@/components/thread/steps";
+import { ActionIcon, ToolIcon } from "@/components/thread/steps";
 import { CopyButton, DiffCount } from "@/components/thread/sections";
 import { PaletteIcon, PlusIcon } from "@/components/ui/icons.gen";
 import { Segmented } from "@/components/ui/segmented";
@@ -19,7 +19,7 @@ import { SettingsGroup, SettingsRow } from "./group";
 const MODES = ["system", "light", "dark"] as const satisfies readonly Appearance[];
 const TONES = ["soft", "strong"] as const satisfies readonly Tone[];
 const SIZES = ["small", "standard", "large"] as const satisfies readonly TextSize[];
-const TOOL_ICONS = ["gray", "color"] as const satisfies readonly ToolIcons[];
+const STEP_STYLES = ["icons", "text"] as const satisfies readonly StepStyle[];
 const ACCENTS = [
   [builtinThemes.sky.soft.light["accent.default"], "theme.accentBlue"],
   [builtinThemes.lilac.soft.light["accent.default"], "theme.accentPurple"],
@@ -34,6 +34,7 @@ const run = (action: Promise<unknown>, t: ReturnType<typeof useT>) => void actio
 /** 设置和引导共用同一段对话，随选择变化。 */
 export function AppearancePreview() {
   const t = useT();
+  const stepStyle = useTheme((state) => state.stepStyle);
   return (
     <div className="wall rounded-md text-body">
       <div className="wall-joint tn-conversation flex flex-col rounded-[inherit] p-4">
@@ -43,12 +44,35 @@ export function AppearancePreview() {
           <CopyButton text={t("theme.previewAsk")} className="rounded-full" />
         </div>
         <div className="tn-reply mt-2 rounded-lg rounded-bl-sm bg-card px-4 py-2 text-fg-body shadow-card">
-          <p className="flex h-row min-w-0 items-center gap-2 text-ui">
-            <ToolIcon kind="edit" />
-            <span className="shrink-0 font-semibold text-fg">{t("steps.did.edit")}</span>
-            <span className="min-w-0 truncate text-fg-muted">{t("theme.previewFile")}</span>
-            <span className="font-mono text-code"><DiffCount additions={2} deletions={1} /></span>
-          </p>
+          <div className="flex h-row min-w-0 items-center gap-2 text-steps text-fg-muted">
+            {stepStyle === "text" ? (
+              <>
+                <span className="inline-flex shrink-0 items-center gap-1">
+                  <ActionIcon action="edit" />
+                  <ActionIcon action="execute" />
+                </span>
+                <span className="min-w-0 truncate">
+                  {t("steps.files.edit", { files: t("theme.previewFile") })}{" "}
+                  <DiffCount additions={12} deletions={3} />
+                  <span aria-hidden className="mx-1.5 text-fg-subtle/50">·</span>
+                  {t("steps.commands", { count: 2 })}
+                </span>
+              </>
+            ) : (
+              <span className="inline-flex min-w-0 items-center gap-1.5 tabular-nums">
+                <span className="inline-flex items-center gap-1">
+                  <ActionIcon action="edit" />
+                  <span><span className="text-fg-subtle">×</span>2</span>
+                  <DiffCount additions={12} deletions={3} />
+                </span>
+                <span aria-hidden className="text-fg-subtle/50">·</span>
+                <span className="inline-flex items-center gap-1">
+                  <ActionIcon action="execute" />
+                  <span><span className="text-fg-subtle">×</span>2</span>
+                </span>
+              </span>
+            )}
+          </div>
           <p className="mt-1">{t("theme.previewReply")}</p>
         </div>
         <div className="tn-message-meta mt-1">
@@ -133,9 +157,38 @@ function Accents() {
   );
 }
 
+function ToolIconSwatches({ value, onChange }: { value: ToolIcons; onChange: (value: ToolIcons) => void }) {
+  const t = useT();
+  return (
+    <div role="radiogroup" aria-label={t("theme.toolIcons")} className="flex shrink-0 items-center gap-2.5">
+      {TOOL_ICON_STYLES.map((preset) => {
+        const selected = value === preset;
+        const label = t(`theme.toolIcons.${preset}`);
+        return (
+          <button
+            key={preset}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            aria-label={label}
+            title={label}
+            onClick={() => onChange(preset)}
+            className={cn(
+              "grid size-7.5 shrink-0 place-items-center rounded-full border border-line-subtle bg-raised outline-offset-2 outline-focus transition-colors hover:border-line-strong focus-visible:outline-2",
+              selected && "border-transparent outline-2",
+            )}
+          >
+            <ToolIcon kind="execute" preset={preset} compact={preset !== "color-halo"} />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function AppearanceSettings() {
   const t = useT();
-  const { tone, size, toolIcons, replyCards, relief } = useTheme();
+  const { tone, size, stepStyle, toolIcons, replyCards, relief } = useTheme();
   const range = useShell((state) => state.recentRange);
   return (
     <div>
@@ -161,11 +214,14 @@ export function AppearanceSettings() {
         </div>
       </SettingsGroup>
       <SettingsGroup title={t("theme.chat")}>
-        <SettingsRow label={t("theme.toolIcons")}>
+        <SettingsRow label={t("theme.stepStyle")}>
           <Segmented
-            label={t("theme.toolIcons")} options={TOOL_ICONS.map((value) => ({ value, label: t(`theme.toolIcons.${value}`) }))} value={toolIcons}
-            onChange={(value) => run(changeTheme({ toolIcons: value }), t)}
+            label={t("theme.stepStyle")} options={STEP_STYLES.map((value) => ({ value, label: t(`theme.stepStyle.${value}`) }))} value={stepStyle}
+            onChange={(value) => run(changeTheme({ stepStyle: value }), t)}
           />
+        </SettingsRow>
+        <SettingsRow label={t("theme.toolIcons")}>
+          <ToolIconSwatches value={toolIcons} onChange={(value) => run(changeTheme({ toolIcons: value }), t)} />
         </SettingsRow>
         <ReplyCardsToggle />
         <Toggle

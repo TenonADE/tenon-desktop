@@ -4,13 +4,16 @@ type Mode = "light" | "dark";
 export type Appearance = "system" | Mode;
 export type Tone = "soft" | "strong";
 export type TextSize = "small" | "standard" | "large";
-export type ToolIcons = "color" | "gray";
+export type StepStyle = "icons" | "text";
+export const TOOL_ICON_STYLES = ["gray-line", "gray-solid", "color-duotone", "color-solid", "color-halo"] as const;
+export type ToolIcons = typeof TOOL_ICON_STYLES[number];
 export type BuiltinTheme = keyof typeof builtinThemes;
 
 export interface ThemePreference {
   appearance: Appearance;
   tone: Tone;
   size: TextSize;
+  stepStyle: StepStyle;
   toolIcons: ToolIcons;
   replyCards: boolean;
   /** `#rrggbb`，null 表示用主题自己的强调色。 */
@@ -20,17 +23,25 @@ export interface ThemePreference {
 }
 
 export const DEFAULT_PREFERENCE: ThemePreference = {
-  appearance: "system", tone: "soft", size: "standard", toolIcons: "gray", replyCards: true, accent: null, themeId: "plain", relief: false,
+  appearance: "system", tone: "soft", size: "standard", stepStyle: "text", toolIcons: "gray-line", replyCards: true, accent: null, themeId: "plain", relief: false,
 };
+
+function parseToolIcons(input: unknown, fallback: ToolIcons): ToolIcons {
+  if (typeof input === "string" && (TOOL_ICON_STYLES as readonly string[]).includes(input)) return input as ToolIcons;
+  if (input === "gray") return "gray-line";
+  if (input === "color") return "color-duotone";
+  return fallback;
+}
 
 /** 读取设置和处理 IPC 变更共用校验，只接受已知字段。 */
 export function themePreference(input: unknown, base = DEFAULT_PREFERENCE): ThemePreference {
-  const { appearance, tone, size, toolIcons, replyCards, accent, themeId, relief } = (input ?? {}) as Partial<Record<keyof ThemePreference, unknown>>;
+  const { appearance, tone, size, stepStyle, toolIcons, replyCards, accent, themeId, relief } = (input ?? {}) as Partial<Record<keyof ThemePreference, unknown>>;
   return {
     appearance: appearance === "system" || appearance === "light" || appearance === "dark" ? appearance : base.appearance,
     tone: tone === "soft" || tone === "strong" ? tone : base.tone,
     size: size === "small" || size === "standard" || size === "large" ? size : base.size,
-    toolIcons: toolIcons === "gray" || toolIcons === "color" ? toolIcons : base.toolIcons,
+    stepStyle: stepStyle === "icons" || stepStyle === "text" ? stepStyle : base.stepStyle,
+    toolIcons: parseToolIcons(toolIcons, base.toolIcons),
     replyCards: typeof replyCards === "boolean" ? replyCards : base.replyCards,
     accent: accent === null || (typeof accent === "string" && /^#[\da-f]{6}$/i.test(accent)) ? accent : base.accent,
     themeId: typeof themeId === "string" && Object.hasOwn(builtinThemes, themeId) ? themeId as BuiltinTheme : base.themeId,

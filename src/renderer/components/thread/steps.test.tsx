@@ -4,10 +4,14 @@ import { afterEach, expect, it, vi } from "vitest";
 import { emptySlice } from "@/state/session-reducer";
 import { useApp } from "@/state/store";
 import { ThreadContext } from "./scope";
-import { StepsRow } from "./steps";
+import { StepsRow, ToolIcon } from "./steps";
 import { TurnEnd } from "./turn-end";
+import { DEFAULT_PREFERENCE, TOOL_ICON_STYLES, type ThemePreference } from "../../../shared/theme";
 
-vi.mock("@/theme", () => ({}));
+let themeState: ThemePreference = { ...DEFAULT_PREFERENCE };
+vi.mock("@/theme", () => ({
+  useTheme: (select: (state: ThemePreference) => unknown) => select(themeState),
+}));
 let more = false;
 vi.mock("./scope", async load => ({
   ...await load<typeof import("./scope")>(), useExpanded: (id: string) => [!id.endsWith("/list") || more, () => {}],
@@ -16,6 +20,7 @@ vi.mock("./scope", async load => ({
 const initial = { ...useApp.getInitialState() };
 afterEach(() => {
   Object.assign(useApp.getInitialState(), initial);
+  themeState = { ...DEFAULT_PREFERENCE };
   more = false;
 });
 
@@ -141,4 +146,50 @@ it("命令输出、Diff、正文块、MCP 原始输入和错误详情复用 Scro
   );
   expect(errHtml).toContain("tn-scroll-box");
   expect(errHtml).toContain("max-h-40");
+});
+
+it("过程行按过程样式切换图标+文字与纯图标，5 种工具图标预设均能渲染且失败保持红标", () => {
+  const state = useApp.getInitialState();
+  const session: Session = { type: "Session", id: "s", projectId: "p", runtimeId: "r", kind: "main",
+    canDelegate: true, readOnly: false, config: {}, title: "主对话" };
+  state.sessions = { s: { ...emptySlice("s"), session } };
+  const steps: ToolItem[] = [
+    { type: "tool", id: "e1", turnId: "t", kind: "edit", title: "edit", status: "completed", locations: [{ path: "a.ts" }], rawInput: null,
+      content: [{ type: "diff", path: "a.ts", oldText: "1", newText: "2", hunks: [], additions: 5, deletions: 2, truncated: false }] },
+    { type: "tool", id: "e2", turnId: "t", kind: "edit", title: "edit", status: "completed", locations: [{ path: "b.ts" }], rawInput: null,
+      content: [{ type: "diff", path: "b.ts", oldText: "1", newText: "2", hunks: [], additions: 3, deletions: 1, truncated: false }] },
+    { type: "tool", id: "x1", turnId: "t", kind: "execute", title: "bash", status: "failed", locations: [], rawInput: null, content: [] },
+    { type: "tool", id: "x2", turnId: "t", kind: "execute", title: "bash", status: "completed", locations: [], rawInput: null, content: [] },
+  ];
+  const renderSteps = () => renderToStaticMarkup(
+    <ThreadContext value={{ sessionId: "s", liveTurns: [], hold() {} }}>
+      <StepsRow item={{ type: "steps", id: "steps", steps }} />
+    </ThreadContext>,
+  );
+
+  // 默认图标 + 文字：显示摘要文字、增减行数与失败数，不再画旧胶囊。
+  const textHtml = renderSteps();
+  expect(textHtml).toContain("编辑了 a.ts、b.ts");
+  expect(textHtml).toContain("运行了 2 条命令");
+  expect(textHtml).toContain("+8");
+  expect(textHtml).toContain("−3");
+  expect(textHtml).toContain("1 项失败");
+  expect(textHtml).not.toContain("bg-field px-2");
+
+  // 纯图标模式：显示 ×次数 与增减行数，摘要文字仅保留给读屏。
+  themeState = { ...DEFAULT_PREFERENCE, stepStyle: "icons", toolIcons: "color-duotone" };
+  const iconsHtml = renderSteps();
+  expect(iconsHtml).toContain("×</span>2");
+  expect(iconsHtml).toContain("1 项失败");
+  expect(iconsHtml).toContain('data-tool-style="color-duotone"');
+
+  // 5 种工具图标预设都能渲染，失败态始终使用 tool-fail。
+  for (const preset of TOOL_ICON_STYLES) {
+    const html = renderToStaticMarkup(<ToolIcon kind="execute" preset={preset} />);
+    expect(html).toContain(`data-tool-style="${preset}"`);
+    const failHtml = renderToStaticMarkup(<ToolIcon kind="execute" preset={preset} failed />);
+    expect(failHtml).toContain("text-tool-fail");
+  }
+  expect(renderToStaticMarkup(<ToolIcon kind="execute" preset="color-halo" />)).toContain("bg-current/15");
+  expect(renderToStaticMarkup(<ToolIcon kind="execute" preset="gray-solid" />)).toContain("<mask");
 });

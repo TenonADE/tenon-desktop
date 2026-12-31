@@ -2,9 +2,10 @@ import { create } from "zustand";
 import { DEFAULT_PREFERENCE, themeCss, type ThemePreference } from "../shared/theme";
 
 export const useTheme = create<ThemePreference>(() => DEFAULT_PREFERENCE);
-const style = document.createElement("style");
+let style: HTMLStyleElement | undefined;
 
 function applyTheme(state: ThemePreference): void {
+  style ??= document.createElement("style");
   style.textContent = themeCss(state);
   // 放在 body 末尾，保证排在默认 token 的样式表之后。
   document.body.append(style);
@@ -14,6 +15,7 @@ function applyTheme(state: ThemePreference): void {
   dataset.tone = state.tone;
   if (state.size === "standard") delete dataset.size;
   else dataset.size = state.size;
+  dataset.stepStyle = state.stepStyle;
   dataset.toolIcons = state.toolIcons;
   useTheme.setState(state);
 }

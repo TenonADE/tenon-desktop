@@ -135,6 +135,6 @@ describe("步骤用时", () => {
     const plain = (html: string) => html.replace(/<[^>]*>/g, "");
     expect(plain(row(true, step("ls"), step("pwd", "running")))).toBe("正在运行pwd9 秒");
     expect(plain(row(true, step("ls"), step("pwd")))).toBe("正在处理9 秒");
-    expect(plain(row(false, step("ls"), step("pwd")))).toBe("运行了 2 条命令×25 秒");
+    expect(plain(row(false, step("ls"), step("pwd")))).toBe("运行了 2 条命令5 秒");
   });
 });

@@ -4,20 +4,24 @@ import { builtinThemes } from "./theme-tokens.gen";
 
 describe("外观偏好", () => {
   it("缺省、未知主题和无效字段都用默认值，不保留多余字段", () => {
-    const defaults = { appearance: "system", themeId: "plain", tone: "soft", size: "standard", toolIcons: "gray", accent: null, relief: false, replyCards: true };
+    const defaults = { appearance: "system", themeId: "plain", tone: "soft", size: "standard", stepStyle: "text", toolIcons: "gray-line", accent: null, relief: false, replyCards: true };
     expect(themePreference(undefined)).toEqual(defaults);
-    expect(themePreference({ themeId: "retired", tone: "navy", accent: "red", relief: 1, replyCards: "false", extra: true })).toEqual(defaults);
+    expect(themePreference({ themeId: "retired", tone: "navy", stepStyle: "pill", toolIcons: "unknown", accent: "red", relief: 1, replyCards: "false", extra: true })).toEqual(defaults);
     expect(themePreference({ themeId: "constructor" })).toEqual(defaults);
   });
 
-  it("读取有效字段，局部变更不覆盖其他偏好，强调色可重置", () => {
-    const saved = { appearance: "dark", themeId: "sky", tone: "strong", size: "small", toolIcons: "color", accent: "#ABCdef", relief: true, replyCards: false };
+  it("读取有效字段，局部变更不覆盖其他偏好，旧版灰/彩平滑兼容", () => {
+    const saved = { appearance: "dark", themeId: "sky", tone: "strong", size: "small", stepStyle: "icons", toolIcons: "color-halo", accent: "#ABCdef", relief: true, replyCards: false } as const;
     const read = themePreference(saved);
     expect(read).toEqual(saved);
-    expect(themePreference({ ...saved, size: "invalid" }).size).toBe("standard");
+    expect(themePreference({ ...saved, size: "invalid", stepStyle: "bad" })).toMatchObject({ size: "standard", stepStyle: "text" });
     expect(themePreference({ ...saved, themeId: "removed" })).toEqual({ ...saved, themeId: "plain" });
     expect(themePreference({ appearance: "light", replyCards: true, tone: "invalid", accent: null }, read))
       .toEqual({ ...saved, appearance: "light", replyCards: true, accent: null });
+    expect(themePreference({ toolIcons: "gray" }).toolIcons).toBe("gray-line");
+    expect(themePreference({ toolIcons: "color" }).toolIcons).toBe("color-duotone");
+    expect(themePreference({ toolIcons: "gray-solid" }).toolIcons).toBe("gray-solid");
+    expect(themePreference({ toolIcons: "color-solid" }).toolIcons).toBe("color-solid");
   });
 });
 
