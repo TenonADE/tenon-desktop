@@ -57,10 +57,10 @@ export function ArtifactCanvas({ layout, renderPage }: {
       return () => node.removeEventListener("wheel", wheel);
     }
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented || !node.checkVisibility()) return;
-      const dialog = node.closest('[role="dialog"]');
-      if (dialog ? !dialog.contains(document.activeElement) : document.querySelector('[role="dialog"][data-open]')) return;
-      if (document.activeElement?.closest('[role="menu"], [role="listbox"]')) return;
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+      const focus = document.activeElement;
+      // 点工作台弹窗的空白处时，焦点会落在弹窗本身。
+      if (!focus || (!node.contains(focus) && focus !== node.closest('[role="dialog"]'))) return;
       event.preventDefault();
       event.stopPropagation();
       select(undefined);
