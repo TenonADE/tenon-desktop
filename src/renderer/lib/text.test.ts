@@ -6,6 +6,13 @@ it("excerpt 去掉标记和代码块", () => {
   expect(excerpt("改了 src/a_b.ts\n```\n还没写完")).toBe("改了 src/a_b.ts");
 });
 
+it("excerpt 去掉引用和未写完的标记，visualize 只保留标题", () => {
+  const tag = '\uE200visualize\uE202{"path":"/work/a.html","mode":"wide","title":"消息配色"}\uE201';
+  expect(excerpt("见" + tag + "\uE200cite\uE202turn0search1\uE201。")).toBe("见消息配色。");
+  expect(excerpt('\uE200visualize\uE202{"path":"a.html"}\uE201')).toBe("");
+  expect(excerpt("正文" + tag.slice(0, -1))).toBe("正文");
+});
+
 it("firstEmoji 只认表情，组合表情不拆开", () => {
   expect(firstEmoji("项目 👩‍💻🚀")).toBe("👩‍💻");
   expect(firstEmoji("🇨🇳")).toBe("🇨🇳");

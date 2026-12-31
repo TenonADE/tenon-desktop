@@ -4,13 +4,9 @@ import type { Element, ElementContent, Nodes, Text } from "hast";
 import { toJsxRuntime, type Components } from "hast-util-to-jsx-runtime";
 import { createContext, memo, useContext, type ReactNode } from "react";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
-import remarkGfm from "remark-gfm";
-import remarkParse from "remark-parse";
-import remarkRehype from "remark-rehype";
-import { unified } from "unified";
 import { cn } from "@/lib/cn";
 import { absoluteImagePath, linkedFile, mentionedFile, resolveMention, usedFiles } from "@/lib/file-refs";
-import { imagePath, placeImageLinks, splitMarkdownBlocks } from "@/lib/markdown-blocks";
+import { imagePath, markdownTree, placeImageLinks, splitMarkdownBlocks } from "@/lib/markdown-blocks";
 import { sessionHost, useApp, useSlice } from "@/state/store";
 import { NoteImage, webLink } from "./note-image";
 import { ImagePreview } from "./image-preview";
@@ -18,8 +14,6 @@ import { ChatLink, parseChatLink } from "./chat-link";
 import { CodeBlock } from "./code-block";
 import { FileLink, useCanOpen, useMarkdownTarget } from "./file-link";
 import { ThreadContext, useProjectRoot } from "./scope";
-
-const processor = unified().use(remarkParse).use(remarkGfm).use(remarkRehype);
 
 function textOf(node: ElementContent): string {
   if (node.type === "text") return node.value;
@@ -163,8 +157,8 @@ const noteComponents: Partial<Components> = {
 };
 
 const Block = memo(function Block({ source, keepLines }: { source: string; keepLines: boolean }) {
-  const tree = processor.runSync(processor.parse(source));
   const replyId = useContext(ReplyId);
+  const tree = markdownTree(source);
   if (replyId && source.includes("[")) placeImageLinks(tree);
   if (!keepLines) joinCjkLines(tree);
   return toJsxRuntime(tree, { Fragment, jsx, jsxs, components: useContext(NoteContext) ? noteComponents : components, passNode: true });

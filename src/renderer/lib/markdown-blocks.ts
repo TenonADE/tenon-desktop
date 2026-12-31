@@ -1,6 +1,33 @@
 // 把 Markdown 按块切开，流式输出时只有最后一块在变，前面的块可以复用渲染结果。
 
 import type { Element, ElementContent, Nodes } from "hast";
+import remarkGfm from "remark-gfm";
+import remarkParse from "remark-parse";
+import remarkRehype from "remark-rehype";
+import { unified } from "unified";
+import { codexText } from "./text";
+
+const processor = unified().use(remarkParse).use(remarkGfm).use(remarkRehype);
+
+/** 用 Markdown 自己的代码范围跳过围栏、缩进和行内代码。 */
+export function markdownTree(source: string) {
+  const tree = processor.parse(source);
+  if (!source.includes("\uE200")) return processor.runSync(tree);
+  const code: [number, number][] = [];
+  function visit(node: typeof tree | (typeof tree.children)[number]) {
+    if (node.type === "code" || node.type === "inlineCode") code.push([node.position!.start.offset!, node.position!.end.offset!]);
+    else if ("children" in node) node.children.forEach(visit);
+  }
+  visit(tree);
+  const text = codexText(source, {
+    inCode: at => code.some(([start, stop]) => start <= at && at < stop),
+    link(path, name) {
+      const label = name.replace(/\s+/g, " ").replace(/([\\[\]*_~\x60<>&|])/g, "\\$1");
+      return `[${label}](<${path.split("/").map(encodeURIComponent).join("/")}>)`;
+    },
+  });
+  return processor.runSync(text === source ? tree : processor.parse(text));
+}
 
 export const imagePath = (value: string) => /\.(?:webp|png|jpe?g|gif)(?:[?#]|$)/i.test(value);
 

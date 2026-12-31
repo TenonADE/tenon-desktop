@@ -248,6 +248,11 @@ body {
 .prose-tn li > * + .group\/code {
   margin-top: 8px;
 }
+/* 让列表标记取图片顶部的文字基线，图片仍然独占一行。 */
+.prose-tn li .tn-reply-image::before {
+  content: "\200b";
+  height: 0;
+}
 .prose-tn li::marker {
   color: var(--tn-text-tertiary);
 }
