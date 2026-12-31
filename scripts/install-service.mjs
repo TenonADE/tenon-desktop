@@ -209,11 +209,15 @@ export function cliUsage(file) {
   const shell = basename(process.env.SHELL ?? "");
   const intro = "PATH 中找不到 tenon。复制执行下一行即可在当前和新终端使用 tenon";
   if (shell === "fish") return { command, hint: intro + '。\nfish_add_path "' + path + '"' };
-  const profile = shell === "zsh" ? ".zshrc" : shell === "bash" ? ".bashrc" : ".profile";
-  const rc = shell === "zsh" ? '"${ZDOTDIR:-$HOME}/.zshrc"' : "~/" + profile;
+  let rc = shell === "zsh" ? 'rc="${ZDOTDIR:-$HOME}/.zshrc"' : "rc=~/.profile";
+  if (shell === "bash") {
+    // 由粘贴命令的 Bash 判断登录方式，沿用它会读取的第一个登录文件。
+    const login = [".bash_profile", ".bash_login", ".profile"].find(profile => existsSync(join(homedir(), profile))) ?? ".bash_profile";
+    rc = `rc=~/.bashrc; shopt -q login_shell && rc=~/${login}`;
+  }
   const line = 'export PATH="' + path + ':$PATH"';
-  const save = `(rc=${rc}; line='${line.replaceAll("'", "'\\''")}'; grep -Fqx "$line" "$rc" 2>/dev/null || printf '\\n%s\\n' "$line" >> "$rc")`;
-  return { command, hint: `${intro}（写入 ${profile}）。\n${save} && ${line}` };
+  const save = `(${rc}; line='${line.replaceAll("'", "'\\''")}'; grep -Fqx "$line" "$rc" 2>/dev/null || printf '\\n%s\\n' "$line" >> "$rc")`;
+  return { command, hint: `${intro}（会写入 shell 启动文件）。\n${save} && ${line}` };
 }
 
 async function report() {

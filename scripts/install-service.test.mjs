@@ -31,7 +31,7 @@ it.each([["zsh", ".zshrc", ".tenon"], ["bash", ".bashrc", "user's data"]])(
     expect(command).toBe('"' + cli + '"');
     expect(readFileSync(rc, "utf8")).toBe("# existing");
     const setup = hint.split("\n").at(-1);
-    const run = script => execFileSync(process.platform === "darwin" ? "/bin/" + shell : "/bin/sh",
+    const run = script => execFileSync(shell === "zsh" && process.platform !== "darwin" ? "/bin/sh" : "/bin/" + shell,
       ["-c", script], { encoding: "utf8" }).trim();
     expect(run(setup + "\ntenon")).toBe("installed");
     expect(run(setup + "\ntenon")).toBe("installed");
@@ -40,6 +40,20 @@ it.each([["zsh", ".zshrc", ".tenon"], ["bash", ".bashrc", "user's data"]])(
     expect(existsSync(join(home, ".profile"))).toBe(false);
   },
 );
+
+it("Bash 登录终端沿用原有的登录配置，不创建优先级更高的文件", () => {
+  const { cli, home } = fixture("bash");
+  const profile = join(home, ".profile");
+  writeFileSync(profile, "export TENON_PREVIOUS=ok\n");
+  const setup = cliUsage(cli).hint.split("\n").at(-1);
+  const login = script => execFileSync("/bin/bash", ["-ilc", script], {
+    env: { HOME: home, PATH: "/usr/bin:/bin", TEST_HOME: home }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+  expect(login('test "$HOME" = "$TEST_HOME" || exit 1\n' + setup + "\ntenon")).toBe("installed");
+  expect(login('test "$TENON_PREVIOUS" = ok && tenon')).toBe("installed");
+  expect(existsSync(join(home, ".bash_profile"))).toBe(false);
+  expect(existsSync(join(home, ".bash_login"))).toBe(false);
+});
 
 it("直达安装目录或通过快捷方式找到本次安装时只提示短命令", () => {
   const { cli, shortcut } = fixture();
