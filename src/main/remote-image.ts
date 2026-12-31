@@ -1,4 +1,4 @@
-// 用户点过的外部图片才进入这里。独立请求，不带登录态和来源页，每一跳都固定为校验过的公网地址。
+// 外部图片进入视口时加载。独立请求，不带登录态和来源页，每一跳都固定为校验过的公网地址。
 import { lookup } from "node:dns/promises";
 import { get as httpGet, type IncomingMessage } from "node:http";
 import { get as httpsGet } from "node:https";

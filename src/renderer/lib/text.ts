@@ -21,9 +21,34 @@ export const mentionRanges = (text: string, names: string[]) =>
     title: match[1]!, start: match.index, end: match.index + match[0].length,
   })) : [];
 
+/** 摘要只保留标题，Markdown 另传文件链接的渲染方式和代码范围。 */
+export function codexText(text: string, markdown?: {
+  inCode(at: number): boolean;
+  link(path: string, title: string): string;
+}) {
+  if (!text.includes("\uE200")) return text;
+  return text.replace(/\uE200([^\uE200\uE201]*)(\uE201|$)/g, (raw, marker: string, end: string, at: number) => {
+    if (markdown?.inCode(at)) return raw;
+    if (!end && ["visualize", "cite"].some(kind => kind.startsWith(marker))) return "";
+    if (marker.startsWith("cite\uE202")) return "";
+    const prefix = "visualize\uE202";
+    if (!marker.startsWith(prefix)) return raw;
+    if (!end) return "";
+    try {
+      const { path, title } = JSON.parse(marker.slice(prefix.length));
+      const label = typeof title === "string" ? title.trim() : "";
+      if (!markdown) return label;
+      if (typeof path !== "string" || !/\.html?$/i.test(path) || /[:?#\0\r\n]|^\/\//.test(path)) return "";
+      return markdown.link(path, label || path.split("/").at(-1)!);
+    } catch {
+      return "";
+    }
+  });
+}
+
 /** 回复摘要：去掉代码块和常见 Markdown 标记，压成一段。 */
 export const excerpt = (markdown: string) =>
-  markdown.replace(/```[\s\S]*?(```|$)/g, " ").replace(/^\s*(#+|>|[-*]|\d+\.)\s+/gm, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+  codexText(markdown).replace(/```[\s\S]*?(```|$)/g, " ").replace(/^\s*(#+|>|[-*]|\d+\.)\s+/gm, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/[*`]/g, "").replace(/\s+/g, " ").trim().slice(0, 200);
 
 /** 默认按卡片一行约 48 个汉字估算，外文字母算半个。纯文本保留空行。 */

@@ -1,4 +1,4 @@
-import { ImageBrokenIcon, ImageSquareIcon } from "@/components/ui/icons.gen";
+import { ImageBrokenIcon } from "@/components/ui/icons.gen";
 import { useContext, useEffect, useRef, useState } from "react";
 import { openImage } from "@/components/lightbox";
 import { Spinner } from "@/components/ui/spinner";
@@ -29,12 +29,11 @@ export function ImagePreview({ name, path, replyId, itemId, contentIndex, remote
   const button = useRef<HTMLButtonElement>(null);
   const [preview, setPreview] = useState<Preview>();
   const [error, setError] = useState<ReturnType<typeof imageError>>();
-  const [attempt, retry] = useState(0);
   const [opening, setOpening] = useState(false);
   const external = remote && URL.parse(remote);
 
   useEffect(() => {
-    if (!hostId || (remote && !attempt)) return;
+    if (!hostId || error) return;
     let current = true;
     let url: string | undefined;
     const load = async () => {
@@ -58,16 +57,16 @@ export function ImagePreview({ name, path, replyId, itemId, contentIndex, remote
       observer.disconnect();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [hostId, sessionId, path, replyId, itemId, contentIndex, remote, attempt]);
+  }, [hostId, sessionId, path, replyId, itemId, contentIndex, remote, error]);
 
   const show = async () => {
     if (!hostId) return;
-    if (error || !preview) {
+    if (error) {
       setPreview(undefined);
       setError(undefined);
-      retry(a => a + 1);
       return;
     }
+    if (!preview) return;
     setOpening(true);
     try {
       const blob = preview.version ? await readOriginal(hostId, sessionId, { path, replyId, itemId, contentIndex }, preview.version) : preview.blob;
@@ -79,23 +78,22 @@ export function ImagePreview({ name, path, replyId, itemId, contentIndex, remote
     } finally { setOpening(false); }
   };
 
-  const ask = external && !attempt;
   const denied = error === "attach.imageDenied";
-  const caption = ask ? t("attach.loadExternal", { host: external.hostname }) :
-    error ? t(error) + (denied ? "" : " · " + t("common.retry")) : undefined;
+  const caption = error ? t(error) + (denied ? "" : " · " + t("common.retry")) : undefined;
   return (
-    <span className={cn("max-w-full flex-col gap-1 text-meta text-fg-muted",
-      itemId ? "my-1 mr-2 inline-flex align-top" : "my-2 flex w-48")}>
+    <span className={cn("w-48 max-w-full flex-col items-start gap-1 text-meta text-fg-muted",
+      itemId ? "my-1 mr-2 inline-flex align-top" : "tn-reply-image my-2 flex")}>
       <button type="button" ref={button} aria-label={caption ?? t("attach.view", { name })}
         title={caption ?? name} onClick={() => void show()} disabled={denied || opening || (!caption && !preview)}
-        className="relative flex h-32 w-48 max-w-full items-center justify-center overflow-hidden rounded-lg border border-line-subtle bg-sunken text-fg-muted outline-none transition-colors hover:border-line-strong focus-visible:ring-2 focus-visible:ring-focus enabled:cursor-zoom-in">
+        className={cn("relative flex max-w-full items-center justify-center overflow-hidden rounded-lg border border-line-subtle text-fg-muted outline-none transition-colors hover:border-line-strong focus-visible:ring-2 focus-visible:ring-focus enabled:cursor-zoom-in",
+          (!preview || error) && "h-32 w-48 bg-sunken")}>
         {caption ? <span className="flex flex-col items-center gap-1.5 px-2 text-meta break-all">
-          {error ? <ImageBrokenIcon className="size-icon-nav" /> : <ImageSquareIcon className="size-icon-nav" />}{caption}
+          <ImageBrokenIcon className="size-icon-nav" />{caption}
         </span> : preview ? <img src={preview.url} draggable={false} alt={name}
-          onError={() => setError("attach.readFailed")} className="size-full object-contain" /> : <Spinner />}
+          onError={() => setError("attach.readFailed")} className="max-h-32 max-w-full" /> : <Spinner />}
         {opening && <span className="absolute inset-0 grid place-items-center bg-overlay"><Spinner /></span>}
       </button>
-      <span className="max-w-48 truncate" title={remote ?? path ?? name}>
+      <span className="max-w-full truncate" title={remote ?? path ?? name}>
         {filePath ? <FileLink target={{ type: "file", path: filePath }}>{name}</FileLink> :
           external ? <a href={external.href} target="_blank" rel="noreferrer">{name}</a> : name}
       </span>

@@ -3,7 +3,40 @@ import type { Element } from "hast";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
-import { codeInfo, placeImageLinks, splitMarkdownBlocks } from "./markdown-blocks";
+import { codeInfo, markdownTree, placeImageLinks, splitMarkdownBlocks } from "./markdown-blocks";
+
+describe("Codex 回复标记", () => {
+  const tag = '\uE200visualize\uE202{"path":"/work/message-colors.html"}\uE201';
+  const cite = "\uE200cite\uE202turn0search1\uE202turn0search2\uE201";
+  const first = (text: string) => (markdownTree(text).children[0] as Element)?.children[0];
+
+  it("生成普通 HTML 文件链接，保留标题，忽略 mode，去掉引用", () => {
+    expect(first(tag)).toMatchObject({ tagName: "a", properties: { href: "/work/message-colors.html" }, children: [{ value: "message-colors.html" }] });
+    expect(first('\uE200visualize\uE202{"mode":"wide","title":"配色 [对比]","path":"a (1).html"}\uE201'))
+      .toMatchObject({ tagName: "a", properties: { href: "a%20(1).html" }, children: [{ value: "配色 [对比]" }] });
+    expect(first("前" + cite + "后")).toMatchObject({ value: "前后" });
+  });
+
+  it("流式写到任何位置都不露出半个标记，异常数据不能造出网址", () => {
+    for (const marker of [tag, cite]) for (let i = 1; i < marker.length; ++i) {
+      expect(first("正文" + marker.slice(0, i))).toMatchObject({ value: "正文" });
+    }
+    expect(first(tag.replace("/work", "https://example.org"))).toBeUndefined();
+    expect(first("\uE200visualize\uE202{\uE201后文")).toMatchObject({ value: "后文" });
+  });
+
+  it("围栏、缩进代码和行内代码保留原文", () => {
+    for (const text of ["~~~\n" + tag + "\n~~~", "    " + tag]) {
+      expect(first(text)).toMatchObject({ tagName: "code", children: [{ value: tag + "\n" }] });
+    }
+    expect(first("`" + cite + "`" + tag)).toMatchObject({ tagName: "code", children: [{ value: cite }] });
+  });
+
+  it("委派回执与过程正文同样处理标记", () => {
+    const block = markdownTree("结论" + cite + tag).children[0] as Element;
+    expect(block.children).toMatchObject([{ value: "结论" }, { tagName: "a", properties: { href: "/work/message-colors.html" } }]);
+  });
+});
 
 describe("句中的图片链接", () => {
   function parts(source: string) {
@@ -33,6 +66,11 @@ describe("句中的图片链接", () => {
     expect(parts("图[截图](a.png)  \n下一段")).toEqual([
       "图", ["a", "a.png", undefined], ["br", undefined, undefined], "\n", "下一段",
     ]);
+  });
+
+  it("外部图片链接保留句中文字，只追加一次预览", () => {
+    const url = "https://example.org/a.png";
+    expect(parts(`看[图片](${url})。`)).toEqual(["看", ["a", url, "label"], "。", ["a", url, "preview"]]);
   });
 
   it("句尾链接、独立插图和其他文件不重复显示", () => {
