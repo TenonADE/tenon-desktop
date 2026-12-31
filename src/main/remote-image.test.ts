@@ -13,7 +13,8 @@ const server = createServer((req, res) => {
     res.writeHead(403).end();
     return;
   }
-  res.setHeader("Content-Type", req.url === "/html" ? "text/html" : "image/png");
+  if (req.url === "/missing") res.statusCode = 404;
+  if (req.url !== "/untyped") res.setHeader("Content-Type", req.url === "/binary" ? "binary/octet-stream" : "application/octet-stream");
   if (req.url === "/large") res.write(Buffer.alloc(20 * 1024 * 1024));
   res.end(png);
 });
@@ -33,8 +34,13 @@ it("本机非默认端口的图片可以直接加载或跳转加载，不带凭�
   expect(await loadExternalImage(base + "/redirect")).toEqual(png);
 });
 
-it("拒绝非图片、分块超过 20 MiB、非 HTTP(S) 和带凭据的地址", async () => {
-  for (const url of [base + "/html", base + "/large", "file:///tmp/a.png", base.replace("://", "://a:b@") + "/image"]) {
+it("PNG 即使标成二进制或没有 Content-Type 也能加载", async () => {
+  expect(await loadExternalImage(base + "/binary")).toEqual(png);
+  expect(await loadExternalImage(base + "/untyped")).toEqual(png);
+});
+
+it("拒绝非 200、分块超过 20 MiB、非 HTTP(S) 和带凭据的地址", async () => {
+  for (const url of [base + "/missing", base + "/large", "file:///tmp/a.png", base.replace("://", "://a:b@") + "/image"]) {
     expect(await loadExternalImage(url)).toBeNull();
   }
 });

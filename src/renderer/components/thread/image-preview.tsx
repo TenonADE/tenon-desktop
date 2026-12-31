@@ -18,7 +18,7 @@ function imageError(reason: unknown) {
   return "attach.readFailed";
 }
 
-type Preview = { blob: Blob; url: string; version?: string };
+type Preview = { blob: Blob; url: string; ready?: boolean; version?: string };
 
 export function ImagePreview({ name, path, replyId, itemId, contentIndex, remote, filePath }: ImageTarget & {
   name: string; remote?: string; filePath?: string;
@@ -84,12 +84,13 @@ export function ImagePreview({ name, path, replyId, itemId, contentIndex, remote
     <span className={cn("w-48 max-w-full flex-col items-start gap-1 text-meta text-fg-muted",
       itemId ? "my-1 mr-2 inline-flex align-top" : "tn-reply-image my-2 flex")}>
       <button type="button" ref={button} aria-label={caption ?? t("attach.view", { name })}
-        title={caption ?? name} onClick={() => void show()} disabled={denied || opening || (!caption && !preview)}
+        title={caption ?? name} onClick={() => void show()} disabled={denied || opening || (!caption && !preview?.ready)}
         className={cn("relative flex max-w-full items-center justify-center overflow-hidden rounded-lg border border-line-subtle text-fg-muted outline-none transition-colors hover:border-line-strong focus-visible:ring-2 focus-visible:ring-focus enabled:cursor-zoom-in",
           (!preview || error) && "h-32 w-48 bg-sunken")}>
         {caption ? <span className="flex flex-col items-center gap-1.5 px-2 text-meta break-all">
           <ImageBrokenIcon className="size-icon-nav" />{caption}
         </span> : preview ? <img src={preview.url} draggable={false} alt={name}
+          onLoad={() => setPreview({ ...preview, ready: true })}
           onError={() => setError("attach.readFailed")} className="max-h-32 max-w-full" /> : <Spinner />}
         {opening && <span className="absolute inset-0 grid place-items-center bg-overlay"><Spinner /></span>}
       </button>

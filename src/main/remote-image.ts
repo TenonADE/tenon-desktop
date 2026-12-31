@@ -11,8 +11,7 @@ export async function loadExternalImage(value: unknown): Promise<Uint8Array | nu
       referrerPolicy: "no-referrer",
       headers: { Accept: "image/png,image/jpeg,image/gif,image/webp" },
     });
-    if (response.status !== 200 || !response.body || Number(response.headers.get("content-length")) > limit ||
-      !/^image\/(?:png|jpeg|webp|gif)(?:;|$)/i.test(response.headers.get("content-type") ?? "")) {
+    if (response.status !== 200 || !response.body || Number(response.headers.get("content-length")) > limit) {
       await response.body?.cancel();
       return null;
     }
