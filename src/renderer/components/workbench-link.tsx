@@ -2,6 +2,7 @@ import { GlobeIcon, ListChecksIcon, NotePencilIcon, StackIcon } from "@/componen
 import { useT } from "@/i18n";
 import { openSnapshot } from "@/state/panels";
 import { LocalMark } from "./ui/place-icons";
+import { MentionLink } from "./mention-link";
 import { LOCAL_HOST, oneComputer, useApp } from "@/state/store";
 import { deviceHost, deviceName, openTodo, workbenchOnline } from "@/state/workbench";
 
@@ -19,8 +20,9 @@ export function WorkbenchComputer({ chat, hostId, deviceId, name, separate }: {
 export const artifactIcons = { html: GlobeIcon, note: NotePencilIcon, canvas: StackIcon };
 export const resourceIcons = { todo: ListChecksIcon, artifact: StackIcon };
 
-export function WorkbenchLink({ hostId: chat, deviceId, name, kind, id, title, card, draft }: {
+export function WorkbenchLink({ hostId: chat, deviceId, name, kind, id, title, card, draft, mention }: {
   hostId: string; deviceId?: string; name?: string; kind: keyof typeof resourceIcons; id: string; title: string; card?: boolean; draft?: boolean;
+  mention?: { start?: number; hidden?: boolean };
 }) {
   const t = useT();
   const host = useApp(s => deviceId ? deviceHost(s.hosts, deviceId) : s.hosts[chat]);
@@ -31,14 +33,22 @@ export function WorkbenchLink({ hostId: chat, deviceId, name, kind, id, title, c
   const Icon = artifact ? artifactIcons[artifact.kind] : resourceIcons[kind];
   const deleted = enabled && (kind === "todo" ? !todo && host?.todoStatus === "ready"
     : host?.removedArtifacts?.has(id) || !artifact && host?.artifactStatus === "ready");
-  const label = todo?.title ?? artifact?.title ?? title;
-  const description = kind === "artifact" ? artifact ? t(`artifacts.${artifact.kind}`) : t("artifacts.title")
-    : !draft ? t("workbench.todos")
+  const label = draft ? todo?.title ?? artifact?.title ?? title : title;
+  const upgrade = host?.connection.status === "open" && !host.features.unifiedWorkbench ? t("workbench.upgrade", { name: host.name }) : undefined;
+  const open = !enabled || deleted ? undefined : () =>
+    kind === "artifact" ? openSnapshot(host.id, id, label) : openTodo(host.id, id);
+  const type = kind === "todo" ? t("workbench.todos") : artifact ? t(`artifacts.${artifact.kind}`) : t("artifacts.title");
+  if (mention) {
+    const computer = host?.name ?? name;
+    const target = [type, "@" + title, deviceId && computer].filter(Boolean).join(" · ");
+    return <MentionLink {...mention} label={"@" + title} name={target}
+      hint={deleted ? t("workbench.deleted") : upgrade ?? computer} open={open} />;
+  }
+  const description = kind === "artifact" || !draft ? type
     : todo?.artifact ? t("workbench.fromArtifact", { title: todo.artifact.title })
     : project ? t("workbench.projectTodo", { name: project.name })
     : todo && !todo.projectId ? t("workbench.globalTodo") : t("workbench.todos");
-  return <button type="button" disabled={!enabled || !!deleted} title={host?.connection.status === "open" && !host.features.unifiedWorkbench ? t("workbench.upgrade", { name: host.name }) : label}
-    onClick={() => kind === "artifact" ? openSnapshot(host!.id, id, label) : openTodo(host!.id, id)}
+  return <button type="button" disabled={!open} title={upgrade ?? label} onClick={open}
     className={card ? "flex min-w-0 flex-1 items-center gap-2 text-left text-ui text-fg enabled:hover:text-link" :
       "flex min-w-0 items-center gap-1 text-meta enabled:hover:underline"}>
     <Icon className={card ? "size-icon-toolbar shrink-0 text-fg-muted" : "size-icon-sm shrink-0"} />

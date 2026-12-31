@@ -91,6 +91,9 @@ it("聊笔记必须有文字，发送后文章保留；撤销仅删除本批未�
   setInput(key(), { ...input, text: "把这篇笔记整理成待办。" });
   await sendInput(key());
   await ready();
+  expect(current().items.find(i => i.type === "userMessage")).toMatchObject({
+    resourceReferences: [{ kind: "artifact", id: article.id, card: true }],
+  });
   expect(usePanels.getState().places[key()]?.tabs).toMatchObject([{ artifactId: article.id }]);
   expect(note(article.id).projectId).toBe(article.projectId);
   expect(note(article.id).sessions[0]?.sessionId).toBe(key());

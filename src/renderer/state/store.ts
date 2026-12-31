@@ -39,7 +39,7 @@ export const uploads = create<Record<string, Upload>>(() => ({}));
 
 const storageKey = (name: string, hostId: string) => "tenon:" + name + ":" + hostId;
 
-function readStored<T>(name: string, hostId: string): Record<string, T> {
+export function readStored<T>(name: string, hostId: string): Record<string, T> {
   try {
     return JSON.parse(localStorage.getItem(storageKey(name, hostId)) ?? "{}") as Record<string, T>;
   } catch {
@@ -199,10 +199,22 @@ export const isFullPage = ({ page }: Pick<AppState, "page">) => page !== undefin
 
 /** 没连上时用上次的名称和图标。 */
 export function createHost({ id, name }: HostInfo): HostState {
+  const inputs = readStored<Input>("inputs", id);
+  const outbox = readStored<Outbox>("outbox", id);
+  // 旧笔记没有对应产物。只去掉引用，保留原文、其他入口和待确认请求的 ID。
+  const keep = (m: { resource?: string }) => m.resource !== "note";
+  for (const input of Object.values(inputs)) input.mentions = input.mentions.filter(keep);
+  for (const box of Object.values(outbox)) for (const item of box.items) {
+    item.mentions = item.mentions.filter(keep);
+    if (!item.sent?.resourceReferences) continue;
+    const [first, ...rest] = item.sent.resourceReferences.filter(r => r.pluginId !== "workbench" || r.kind !== "note");
+    if (first) item.sent.resourceReferences = [first, ...rest];
+    else delete item.sent.resourceReferences;
+  }
   return {
     id, name, ...readStored("device", id), connection: { status: "connecting" }, features: negotiatePeerFeatures(),
     projects: [], runtimes: [], remoteRuntimes: [], peers: [], plugins: [], pluginViews: {}, agentTexts: {}, avatars: {},
-    readSeq: readStored("read-seq", id), inputs: readStored("inputs", id), outbox: readStored("outbox", id),
+    readSeq: readStored("read-seq", id), inputs, outbox,
     updates: readStored("updates", id),
   };
 }

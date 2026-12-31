@@ -1,4 +1,4 @@
-import type { TodoCompletedItem, TodosCreatedItem, CreateTodo, ArtifactSummary, ArtifactUpdated, Project, SaveNote, TodoQuadrant, TodoSummary, TodoUpdated, UpdateTodo } from "@tenonade/protocol";
+import type { TodoCompletedItem, TodosCreatedItem, CreateTodo, ArtifactSummary, ArtifactUpdated, Project, SaveNote, WorkbenchProject, TodoQuadrant, TodoSummary, TodoUpdated, UpdateTodo } from "@tenonade/protocol";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { t } from "../i18n";
@@ -6,7 +6,7 @@ import { pluginEnabled } from "../lib/plugins";
 import { folderOf, repositoryFolder } from "../lib/sidebar-groups";
 import { clientFor, connections } from "./connections";
 import { useShownHosts } from "./shell";
-import { LOCAL_HOST, updateHost, useApp, type AppState, type HostState } from "./store";
+import { LOCAL_HOST, readStored, updateHost, useApp, type AppState, type HostState } from "./store";
 
 export function deviceHost(hosts: AppState["hosts"], deviceId: string) {
   return Object.values(hosts).find(host => host.deviceId === deviceId);
@@ -66,7 +66,24 @@ const storageKey = () => useApp.getState().mock ? "tenon:mock-workbench" : "teno
 
 export function restoreWorkbench() {
   const saved = localStorage.getItem(storageKey());
-  useWorkbench.setState(saved ? JSON.parse(saved) : useWorkbench.getInitialState(), true);
+  if (!saved) return useWorkbench.setState(useWorkbench.getInitialState(), true);
+  const state: LocalWorkbench = JSON.parse(saved);
+  // alpha.23 的网页预览只有临时 ID，恢复时只能用队列里实际存下的正文或网址。
+  let changed = false;
+  state.queue = state.queue.filter(item => {
+    const command = item.command;
+    if (command.type !== "SaveNote" || !("noteId" in command)) return true;
+    changed = true;
+    const { noteId, projects, url } = command as SaveNote & { noteId: string; projects?: WorkbenchProject[] };
+    const markdown = command.markdown || url;
+    if (!markdown) return false;
+    const device = readStored("device", item.hostId);
+    const projectId = projects?.find(p => p.deviceId === device.deviceId)?.projectId;
+    item.command = { type: "SaveNote", artifactId: noteId, markdown, url, projectId };
+    return true;
+  });
+  if (changed) localStorage.setItem(storageKey(), JSON.stringify(state));
+  useWorkbench.setState(state, true);
 }
 
 // 落盘成功后才能清空输入框。待发送内容独立于连接，移除电脑也保留。

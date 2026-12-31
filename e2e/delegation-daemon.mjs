@@ -48,7 +48,8 @@ async function answer(id, turn) {
       return "等你定";
     }
     // 回答提问卡时原样报出收到的全文。
-    if (turn.text.startsWith("Q: ")) return "收到 " + JSON.stringify(turn.text);
+    const text = taskText(turn.text);
+    if (text.startsWith("Q: ")) return "收到 " + JSON.stringify(text);
     if (turn.text.endsWith("记录构建命令")) {
       await tool("memory_item", { id: "build", op: "create", content: "pnpm build" });
       return "已记录";
@@ -57,7 +58,7 @@ async function answer(id, turn) {
       const result = await tool("memory_search", { keyword: "build" });
       return JSON.parse(result.text)[0]?.lines[0] ?? "没有记忆";
     }
-    return taskText(turn.text).split("\n").at(-1);
+    return text.split("\n").at(-1);
   } finally {
     client.close();
   }

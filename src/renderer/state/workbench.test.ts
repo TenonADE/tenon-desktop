@@ -1,9 +1,10 @@
+import { decodeCommand } from "@tenonade/protocol";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { removeHost, retryClients, setMockOnline, setPluginEnabled, startClients, stopClients } from "./actions";
 import { readChunks } from "../lib/artifact-host";
 import { fetchPreview } from "./note-fetch";
 import { connections } from "./connections";
-import { useApp } from "./store";
+import { createHost, useApp } from "./store";
 import {
   applyArtifactUpdate, loadArtifacts, addNote, lastNotePlace, artifactLinkPatch, setNoteEdit, setNewNote, queuedId,
   addTodo, applyTodoUpdate, changeDestination, deliver, discardQueued, lastTodoPlace, loadTodos, projectKey, restoreWorkbench,
@@ -274,4 +275,45 @@ it("新笔记和修改按电脑保留，恢复原文或确认放弃后不再恢�
   restoreWorkbench();
   expect(saved().edits?.[key]).toBeUndefined();
   expect(saved().newNote).toBeUndefined();
+});
+
+it("恢复旧工作台和消息队列，保留正文、网址和待办，去掉失效的笔记引用", () => {
+  const place = { hostId: "local", name: "本机", createdAt: 1 };
+  const project = { deviceId: local().deviceId, projectId: "p-tenon", name: "tenon" };
+  const todo = { ...place, command: { type: "CreateTodo", todoId: "t", title: "检查" } };
+  const url = "https://example.com";
+  const old = { type: "SaveNote", projects: [project] };
+  localStorage.setItem("tenon:mock-workbench", JSON.stringify({ ...saved(), lastNote: { hostId: "local", project }, queue: [
+    todo, { ...place, command: { ...old, noteId: "a", markdown: "原文", url } },
+    { ...place, command: { ...old, noteId: "b", url, draftId: "gone" } },
+    { ...place, command: { ...old, noteId: "c", draftId: "gone" } },
+  ] }));
+  restoreWorkbench();
+  expect(lastNotePlace([local()]).hostId).toBe("local");
+  expect(saved().queue.map(queuedId)).toEqual(["t", "a", "b"]);
+  expect(saved().queue[0]).toEqual(todo);
+  const commands = saved().queue.slice(1).map(item => decodeCommand(item.command));
+  expect(commands).toMatchObject([
+    { type: "SaveNote", artifactId: "a", markdown: "原文", url },
+    { type: "SaveNote", artifactId: "b", markdown: url, url },
+  ]);
+
+  const note = { pluginId: "workbench", kind: "note", id: "n", title: "旧笔记" };
+  const other = { pluginId: "workbench", kind: "artifact", id: "a", title: "页面" };
+  const text = "看 @旧笔记 和 @页面";
+  const page = { resource: "artifact", id: "a", title: "页面" };
+  const input = { text, mentions: [{ resource: "note", id: "n", title: "旧笔记" }, page] };
+  const sent = { type: "SendTurn", sessionId: "s", text };
+  localStorage.setItem("tenon:inputs:old", JSON.stringify({ s: input }));
+  localStorage.setItem("tenon:outbox:old", JSON.stringify({ s: { items: [
+    { id: "1", ...input }, { id: "2", ...input, sent: { ...sent, resourceReferences: [note, other] } },
+    { id: "3", text, mentions: [], sent: { ...sent, resourceReferences: [note] } },
+  ] } }));
+  const host = createHost({ id: "old", name: "旧电脑" });
+  expect(host.inputs.s).toEqual({ text, mentions: [page] });
+  const items = host.outbox.s!.items;
+  expect(items[0]).toEqual({ id: "1", text, mentions: [page] });
+  expect(items[1]?.mentions).toEqual([page]);
+  expect(decodeCommand(items[1]?.sent)).toEqual({ ...sent, resourceReferences: [other] });
+  expect(decodeCommand(items[2]?.sent)).toEqual(sent);
 });

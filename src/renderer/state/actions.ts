@@ -1786,17 +1786,22 @@ function commandFor(id: string, { text, mentions, attachments, answers, skips, n
   const host = sessionHost(state, id)!;
   const [file, ...others] = attachments ?? [];
   const files: SendTurn["attachments"] = file && [file.id, ...others.map((a) => a.id)];
-  const [first, ...rest] = mentions.filter((mention) => !mention.peerId && !mention.partner && !mention.resource).map((mention) => mention.id);
+  const local = mentions.filter(m => !m.peerId && !m.partner && !m.resource);
+  const [first, ...rest] = local.map(m => m.id);
   const [remote, ...remotes] = mentions.flatMap(({ id: sessionId, title, peerId }) => peerId ? [{ peerId, sessionId, title }] : []);
   const [partner, ...partners] = mentions.flatMap(({ id: partnerId, title: name, partner: picked }) => picked ? [{ id: partnerId, name }] : []);
   const [resource, ...resources] = mentions.flatMap(m => m.resource ? [{
-    pluginId: "workbench", kind: m.resource, id: m.id, title: m.title, ...(startsTodo(m) && { start: true }),
+    pluginId: "workbench", kind: m.resource, id: m.id, title: m.title, ...(m.card && { card: true }), ...(startsTodo(m) && { start: true }),
     ...(m.deviceId && m.deviceId !== host.deviceId && { source: { deviceId: m.deviceId, name: deviceName(state.hosts, m.deviceId) } }),
   }] : []);
   const message = {
     sessionId: id,
     ...(resource && { resourceReferences: [resource, ...resources] as NonNullable<SendTurn["resourceReferences"]> }),
-    text, ...(files && { attachments: files }), ...(first && { references: [first, ...rest] as [string, ...string[]] }),
+    text, ...(files && { attachments: files }),
+    ...(first && {
+      references: [first, ...rest] as [string, ...string[]],
+      referenceTitles: Object.fromEntries(local.map(m => [m.id, m.title])),
+    }),
     ...(remote && { remoteReferences: [remote, ...remotes] as NonNullable<SendTurn["remoteReferences"]> }),
     ...(partner && { partners: [partner, ...partners] as NonNullable<SendTurn["partners"]> }),
     ...(answers && { answers: { itemId: answers.itemId, results: resultsOf(answers.picks) } }),
