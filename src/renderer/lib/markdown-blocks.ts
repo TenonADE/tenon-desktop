@@ -5,37 +5,26 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
+import { codexText } from "./text";
 
 const processor = unified().use(remarkParse).use(remarkGfm).use(remarkRehype);
 
-function visualize(body: string) {
-  try {
-    const { path, title } = JSON.parse(body);
-    if (typeof path !== "string" || !/\.html?$/i.test(path) || /[:?#\0\r\n]|^\/\//.test(path)) return "";
-    const name = typeof title === "string" && title.trim() ? title.trim() : path.split("/").at(-1)!;
-    const label = name.replace(/\s+/g, " ").replace(/([\\[\]*_~\x60<>&|])/g, "\\$1");
-    return `[${label}](<${path.split("/").map(encodeURIComponent).join("/")}>)`;
-  } catch {
-    return "";
-  }
-}
-
-/** 只处理回复里的 Codex App 标记。用 Markdown 自己的代码范围跳过围栏、缩进和行内代码。 */
-export function markdownTree(source: string, reply: boolean) {
+/** 用 Markdown 自己的代码范围跳过围栏、缩进和行内代码。 */
+export function markdownTree(source: string) {
   const tree = processor.parse(source);
-  if (!reply || !source.includes("\uE200")) return processor.runSync(tree);
+  if (!source.includes("\uE200")) return processor.runSync(tree);
   const code: [number, number][] = [];
   function visit(node: typeof tree | (typeof tree.children)[number]) {
     if (node.type === "code" || node.type === "inlineCode") code.push([node.position!.start.offset!, node.position!.end.offset!]);
     else if ("children" in node) node.children.forEach(visit);
   }
   visit(tree);
-  const text = source.replace(/\uE200([^\uE200\uE201]*)(\uE201|$)/g, (raw, marker: string, end: string, at: number) => {
-    if (code.some(([start, stop]) => start <= at && at < stop)) return raw;
-    if (!end && ["visualize", "cite"].some(kind => kind.startsWith(marker))) return "";
-    if (marker.startsWith("cite\uE202")) return "";
-    if (marker.startsWith("visualize\uE202")) return end ? visualize(marker.slice("visualize\uE202".length)) : "";
-    return raw;
+  const text = codexText(source, {
+    inCode: at => code.some(([start, stop]) => start <= at && at < stop),
+    link(path, name) {
+      const label = name.replace(/\s+/g, " ").replace(/([\\[\]*_~\x60<>&|])/g, "\\$1");
+      return `[${label}](<${path.split("/").map(encodeURIComponent).join("/")}>)`;
+    },
   });
   return processor.runSync(text === source ? tree : processor.parse(text));
 }

@@ -9,6 +9,7 @@ import { useNewAgent } from "@/components/use-super-agent";
 import { useT } from "@/i18n";
 import { moodOf } from "@/lib/avatar";
 import { cn } from "@/lib/cn";
+import { codexText } from "@/lib/text";
 import { mostUrgent } from "@/lib/row-status";
 import { idsOf, type TaskNode } from "@/lib/sidebar-groups";
 import { newTopic, openSuperAgentSettings } from "@/state/actions";
@@ -141,7 +142,7 @@ function AgentItem({ node: { id }, topics = NONE, note }: { node: TaskNode; topi
     if (selectedTopic) useShell.setState(({ expanded }) => ({ expanded: { ...expanded, [key]: true } }));
   }, [selectedTopic, key]);
 
-  const text = note ?? summary;
+  const text = note ?? codexText(summary ?? "");
   const count = topics.length ? t("topic.count", { count: topics.length }) : undefined;
   return (
     <li>

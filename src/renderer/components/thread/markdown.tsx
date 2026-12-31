@@ -158,7 +158,7 @@ const noteComponents: Partial<Components> = {
 
 const Block = memo(function Block({ source, keepLines }: { source: string; keepLines: boolean }) {
   const replyId = useContext(ReplyId);
-  const tree = markdownTree(source, !!replyId);
+  const tree = markdownTree(source);
   if (replyId && source.includes("[")) placeImageLinks(tree);
   if (!keepLines) joinCjkLines(tree);
   return toJsxRuntime(tree, { Fragment, jsx, jsxs, components: useContext(NoteContext) ? noteComponents : components, passNode: true });

@@ -8,7 +8,7 @@ import { codeInfo, markdownTree, placeImageLinks, splitMarkdownBlocks } from "./
 describe("Codex 回复标记", () => {
   const tag = '\uE200visualize\uE202{"path":"/work/message-colors.html"}\uE201';
   const cite = "\uE200cite\uE202turn0search1\uE202turn0search2\uE201";
-  const first = (text: string, reply = true) => (markdownTree(text, reply).children[0] as Element)?.children[0];
+  const first = (text: string) => (markdownTree(text).children[0] as Element)?.children[0];
 
   it("生成普通 HTML 文件链接，保留标题，忽略 mode，去掉引用", () => {
     expect(first(tag)).toMatchObject({ tagName: "a", properties: { href: "/work/message-colors.html" }, children: [{ value: "message-colors.html" }] });
@@ -25,12 +25,16 @@ describe("Codex 回复标记", () => {
     expect(first("\uE200visualize\uE202{\uE201后文")).toMatchObject({ value: "后文" });
   });
 
-  it("围栏、缩进代码、行内代码和非回复保留原文", () => {
+  it("围栏、缩进代码和行内代码保留原文", () => {
     for (const text of ["~~~\n" + tag + "\n~~~", "    " + tag]) {
       expect(first(text)).toMatchObject({ tagName: "code", children: [{ value: tag + "\n" }] });
     }
     expect(first("`" + cite + "`" + tag)).toMatchObject({ tagName: "code", children: [{ value: cite }] });
-    expect(first(tag, false)).toMatchObject({ value: tag });
+  });
+
+  it("委派回执与过程正文同样处理标记", () => {
+    const block = markdownTree("结论" + cite + tag).children[0] as Element;
+    expect(block.children).toMatchObject([{ value: "结论" }, { tagName: "a", properties: { href: "/work/message-colors.html" } }]);
   });
 });
 

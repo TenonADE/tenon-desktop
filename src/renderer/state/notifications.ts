@@ -1,7 +1,7 @@
 import type { ActivityNotice, SessionEvent } from "@tenonade/protocol";
 import { t } from "../i18n";
 import { waitsForUser } from "../lib/row-status";
-import { excerpt } from "../lib/text";
+import { codexText, excerpt } from "../lib/text";
 import type { SessionSlice } from "./session-reducer";
 import { useShell } from "./shell";
 import { chatOf } from "./subagents";
@@ -45,7 +45,7 @@ function notify(id: string, { seq, itemId }: ActivityNotice) {
       reminderOf(state, id) !== "later" && selectRowStatus(state, id) === "unread") {
       // Domo 用侧栏第二行。普通对话没有活动短文，沿用侧栏预览的回复摘要。
       const reply = slice.items.findLast(item => item.type === "agentMessage" && item.text.trim());
-      show(state.hosts[hostId]?.agentTexts[id] || (reply?.type === "agentMessage" && excerpt(reply.text)) || t("notifications.done"));
+      show(codexText(state.hosts[hostId]?.agentTexts[id] ?? "") || (reply?.type === "agentMessage" && excerpt(reply.text)) || t("notifications.done"));
     }
     return;
   }
