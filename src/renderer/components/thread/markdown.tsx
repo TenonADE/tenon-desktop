@@ -7,11 +7,13 @@ import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 import { cn } from "@/lib/cn";
 import { absoluteImagePath, linkedFile, mentionedFile, resolveMention, usedFiles } from "@/lib/file-refs";
 import { imagePath, markdownTree, placeImageLinks, splitMarkdownBlocks } from "@/lib/markdown-blocks";
+import { parseReplyCard } from "@/lib/reply-card";
 import { sessionHost, useApp, useSlice } from "@/state/store";
 import { webLink } from "@/lib/artifact-host";
 import { ImagePreview } from "./image-preview";
 import { ChatLink, parseChatLink } from "./chat-link";
 import { CodeBlock } from "./code-block";
+import { ReplyCard } from "./reply-card";
 import { FileLink, useCanOpen, useMarkdownTarget } from "./file-link";
 import { ThreadContext, useProjectRoot } from "./scope";
 
@@ -43,18 +45,24 @@ function joinCjkLines(tree: Nodes) {
 }
 
 /** 当前渲染的块在整条消息里的编号，代码块用它记住有没有展开。 */
-const BlockContext = createContext("");
+const BlockContext = createContext({ id: "", source: "" });
 
 function Pre({ node }: { node?: Element }) {
-  const block = useContext(BlockContext);
+  const { id, source } = useContext(BlockContext);
+  const note = useContext(NoteContext);
   const code = node?.children.find((child): child is Element => child.type === "element" && child.tagName === "code");
   if (!code) return null;
   const classes = (code.properties.className as string[] | undefined) ?? [];
   const info = classes.find((name) => name.startsWith("language-"))?.slice("language-".length) ?? "";
+  const body = textOf(code).replace(/\n$/, "");
+  if (info === "ui" && code.position) {
+    const data = parseReplyCard(source.slice(code.position.start.offset, code.position.end.offset), body);
+    if (data) return <ReplyCard data={data} Link={note ? NoteAnchor : Anchor} />;
+  }
   return (
     <CodeBlock
-      id={`${block}:${node!.position?.start.line}`}
-      code={textOf(code).replace(/\n$/, "")}
+      id={`${id}:${node!.position?.start.line}`}
+      code={body}
       info={info}
       meta={(code.data as { meta?: string } | undefined)?.meta}
     />
@@ -90,18 +98,20 @@ function ReplyImage({ src = "", alt = "", kind = "image" }: {
   return <span title={src}>{alt || (kind === "link" ? src : "")}</span>;
 }
 
-function Anchor({ node, href = "", children }: { node?: Element; href?: string; children?: ReactNode }) {
+type AnchorProps = { node?: Element; href?: string; children?: ReactNode; inline?: boolean };
+
+function Anchor({ node, href = "", children, inline }: AnchorProps) {
   const root = useProjectRoot(useContext(ThreadContext).sessionId);
   const images = useContext(ReplyId);
   const target = useMarkdownTarget(linkedFile(href, root), !!images);
   // 图片链接可能包着 Markdown 插图，避免嵌套按钮和链接。
   const image = node?.children.find(child => child.type === "element" && child.tagName === "img");
-  if (images && image?.type === "element") {
+  if (!inline && images && image?.type === "element") {
     if (target?.type === "artifactFile") return <FileLink target={target}>{String(image.properties.alt || target.path)}</FileLink>;
     const src = imagePath(href) ? href : String(image.properties.src ?? "");
     return <ReplyImage src={src} alt={String(image.properties.alt ?? "")} />;
   }
-  if (images && node && imagePath(href) && node.properties.imagePart !== "label") {
+  if (!inline && images && node && imagePath(href) && node.properties.imagePart !== "label") {
     const label = node.children.map(textOf).join("");
     return <ReplyImage src={href} alt={label === href ? "" : label} kind={node.properties.imagePart === "preview" ? "preview" : "link"} />;
   }
@@ -150,20 +160,25 @@ function InlineNoteImage({ src = "", alt = "" }: { src?: string; alt?: string })
     : <span>{alt}</span>;
 }
 
+function NoteAnchor({ href, children, node }: AnchorProps) {
+  return href && webLink(href) && !node?.children.some(c => c.type === "element" && c.tagName === "img")
+    ? <a href={href} target="_blank" rel="noreferrer">{children}</a> : <span>{children}</span>;
+}
+
 const noteComponents: Partial<Components> = {
   pre: Pre,
   table: components.table,
-  a: ({ href, children, node }: { href?: string; children?: ReactNode; node?: Element }) =>
-    href && webLink(href) && !node?.children.some(c => c.type === "element" && c.tagName === "img") ? <a href={href} target="_blank" rel="noreferrer">{children}</a> : <span>{children}</span>,
+  a: NoteAnchor,
   img: InlineNoteImage,
 };
 
-const Block = memo(function Block({ source, keepLines }: { source: string; keepLines: boolean }) {
+const Block = memo(function Block({ id, source, keepLines }: { id: string; source: string; keepLines: boolean }) {
   const replyId = useContext(ReplyId);
   const tree = markdownTree(source);
   if (replyId && source.includes("[")) placeImageLinks(tree);
   if (!keepLines) joinCjkLines(tree);
-  return toJsxRuntime(tree, { Fragment, jsx, jsxs, components: useContext(NoteContext) ? noteComponents : components, passNode: true });
+  const content = toJsxRuntime(tree, { Fragment, jsx, jsxs, components: useContext(NoteContext) ? noteComponents : components, passNode: true });
+  return <BlockContext value={{ id, source: tree.source }}>{content}</BlockContext>;
 });
 
 /** id 用来记住代码块的展开状态，消息用条目 ID。 */
@@ -174,9 +189,7 @@ export function Markdown({ id, text, className, images = false, note }: { note?:
   return (
     <div className={cn("prose-tn selectable", className)}>
       <NoteContext value={note}><ReplyId value={images ? id : undefined}>{blocks.map((block, index) => (
-        <BlockContext key={index} value={`${id}/${index}`}>
-          <Block source={block} keepLines={keepLines} />
-        </BlockContext>
+        <Block key={index} id={`${id}/${index}`} source={block} keepLines={keepLines} />
       ))}</ReplyId></NoteContext>
     </div>
   );

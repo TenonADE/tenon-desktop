@@ -1,6 +1,7 @@
 // 渲染层内的模拟 daemon：按协议收发 NDJSON 行，实现握手、请求、带 cursor 的事件流、
 // Credit 背压和快照。界面开发（TENON_MOCK=1）和协议客户端测试都用它。
 import { entryKind } from "../artifact-package";
+import { replyTitles } from "../text";
 import { demoArticle } from "./workbench-demo";
 import { sameFolder } from "../sidebar-groups";
 import {
@@ -1090,7 +1091,7 @@ export class MockDaemon {
       const current = items.filter((item) => item.turnId === id);
       return status === "running" ? last(current, reply) ?? last(current, tool) : last(items, reply);
     };
-    const line = this.coordinates(session.plugins) ? [...(text() ?? "").replace(/[`*\s]+/g, " ").trim()] : [];
+    const line = this.coordinates(session.plugins) ? [...replyTitles(text() ?? "").replace(/[`*\s]+/g, " ").trim()] : [];
     return {
       sessionId, waitingCount: pending.length, updatedAt: session.updatedAt, ...(status && { status }),
       ...(status && status !== "running" && runId !== session.importedRunId && { endedSeq: log.findLast(event => event.type === "TurnEnded")?.seq }),

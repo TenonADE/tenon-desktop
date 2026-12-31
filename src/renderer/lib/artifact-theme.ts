@@ -1,11 +1,12 @@
 import defaults from "../styles/artifact.gen.css?raw";
 
+export const chartTokens = ["accent-link", "status-tool", "status-background", "status-waiting-dot", "status-error"];
+
 const tokens = {
   bg: "surface-app", card: "surface-raised", text: "text-body", muted: "text-secondary", border: "border-strong",
   accent: "accent-default", "on-accent": "accent-text", link: "accent-link",
   success: "status-success", warning: "status-waiting", error: "status-error",
-  "chart-1": "accent-link", "chart-2": "status-tool", "chart-3": "status-background",
-  "chart-4": "status-waiting-dot", "chart-5": "status-error",
+  ...Object.fromEntries(chartTokens.map((token, index) => [`chart-${index + 1}`, token])),
   radius: "radius-md", font: "font-sans", mono: "font-mono",
 };
 

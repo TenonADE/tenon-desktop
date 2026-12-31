@@ -6,6 +6,11 @@ it("excerpt 去掉标记和代码块", () => {
   expect(excerpt("改了 src/a_b.ts\n```\n还没写完")).toBe("改了 src/a_b.ts");
 });
 
+it("图表摘要保留标题或种类，回执截在表格中也不露出源码", () => {
+  expect(excerpt("本周\n```ui chart\ntitle: 提交趋势\n\n|日|次数|\n```\n完成")).toBe("本周 提交趋势 完成");
+  expect(excerpt("~~~ui usage\n|名称|已用|总量|")).toBe("用量");
+});
+
 it("excerpt 去掉引用和未写完的标记，visualize 只保留标题", () => {
   const tag = '\uE200visualize\uE202{"path":"/work/a.html","mode":"wide","title":"消息配色"}\uE201';
   expect(excerpt("见" + tag + "\uE200cite\uE202turn0search1\uE201。")).toBe("见消息配色。");
