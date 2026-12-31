@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { excerpt, firstEmoji, mentionRanges, splitMentions } from "./text";
+import { excerpt, firstEmoji, mentionRanges, sentMentionStarts, splitMentions } from "./text";
 
 it("excerpt 去掉标记和代码块", () => {
   expect(excerpt("## 结论\n\n- 用 `pnpm build`，见 [说明](https://x.y)\n\n```ts\nlet a = 1\n```\n**完成**")).toBe("结论 用 pnpm build，见 说明 完成");
@@ -32,4 +32,14 @@ it("输入框只标记已选名字的完整范围，兼容表情、空格和正�
   const marks = mentionRanges(text, ["登录", "登录 重构", "审查(c++)"]);
   expect(marks.map(({ start, end }) => text.slice(start, end))).toEqual(["@登录 重构", "@登录", "@审查(c++)"]);
   expect(mentionRanges(text, [])).toEqual([]);
+});
+
+it("发送后只定位唯一的对话，引用的选择顺序与原文顺序可以不同", () => {
+  const text = "看 @发布计划，参考 @Tenon 产品展示 (1) 和 @发布。";
+  expect(sentMentionStarts(text, ["发布", "发布计划", "Tenon 产品展示 (1)"], [])).toEqual([
+    text.lastIndexOf("@发布"), text.indexOf("@发布计划"), text.indexOf("@Tenon"),
+  ]);
+  const names = ["新标题", "同名", "同名", "重复", "邮件", "搭档", "工作台", "发布"];
+  const other = "看 @旧标题 @同名 @重复 @重复 test@邮件 @搭档 @工作台 @发布计划";
+  expect(sentMentionStarts(other, names, ["搭档", "工作台"])).toEqual(names.map(() => undefined));
 });
