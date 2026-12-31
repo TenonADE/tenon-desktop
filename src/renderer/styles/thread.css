@@ -268,14 +268,6 @@ main.tn-conversation {
   bottom: calc((var(--chip) - var(--tn-size-row)) / 2);
   border-left: 1.5px solid var(--tn-border-subtle);
 }
-/* 工具图标选了灰色，失败的仍是红色。 */
-[data-tool-icons="gray"] [data-tool]:not([data-tool="failed"]) {
-  background: var(--tn-surface-field);
-  color: var(--tn-text-secondary);
-}
-[data-tool-icons="gray"] [data-action] {
-  color: var(--tn-text-secondary);
-}
 .tn-step-live [data-tool] {
   animation: tn-pulse 1.6s ease-in-out infinite;
 }

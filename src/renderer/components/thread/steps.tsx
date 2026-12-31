@@ -4,9 +4,10 @@ import type { ToolKind } from "@tenonade/protocol";
 import {
   ArrowsLeftRightIcon, LightbulbIcon, CaretRightIcon, CaretUpIcon, EyeIcon, FileArrowRightIcon, FileTextIcon, FileXIcon, FolderOpenIcon, GlobeIcon, MagnifyingGlassIcon,
   PencilSimpleIcon, TerminalWindowIcon, WrenchIcon,
-  type Icon as IconType,
+  type Icon as IconType, type IconWeight,
 } from "@/components/ui/icons.gen";
-import { useContext } from "react";
+import { Fragment, useContext } from "react";
+import { DEFAULT_PREFERENCE, type ToolIcons } from "../../../shared/theme";
 import { Tooltip } from "@/components/ui/tooltip";
 import { openTarget } from "@/state/panels";
 import { cn } from "@/lib/cn";
@@ -16,6 +17,7 @@ import { elapsedText, kindOf, lineTotals, runState, stepFiles, stepParts, stepRu
 import { tenonView, toolSections } from "@/lib/tool-output";
 import { tenonToolName } from "@/lib/tenon-tools";
 import { sessionHost, useApp, useSlice } from "@/state/store";
+import { useTheme } from "@/theme";
 import { useT } from "@/i18n";
 import { Elapsed } from "./elapsed";
 import { StepPaths, useCanOpen } from "./file-link";
@@ -38,22 +40,61 @@ const ICONS: Record<ToolKind, IconType> = {
   switch_mode: ArrowsLeftRightIcon,
   other: WrenchIcon,
 };
-/** 图标圆底的颜色。外观里选了灰色时由 thread.css 换掉。 */
-const TONES: Record<ToolKind, string> = {
-  read: "bg-tool-read", fetch: "bg-tool-read", search: "bg-tool-search", edit: "bg-tool-edit", delete: "bg-tool-edit", move: "bg-tool-edit",
-  execute: "bg-tool-exec", think: "bg-tool-think", switch_mode: "bg-tool-other", other: "bg-tool-other",
+/** 莫兰迪工具色（非灰预设使用；失败始终用 tool.fail）。 */
+const COLOR_TONES: Record<ToolKind, string> = {
+  read: "text-tool-read", fetch: "text-tool-read", search: "text-tool-search", edit: "text-tool-edit", delete: "text-tool-edit", move: "text-tool-edit",
+  execute: "text-tool-exec", think: "text-tool-think", switch_mode: "text-tool-other", other: "text-tool-other",
 };
 
-export function ToolIcon({ kind, failed = false, className }: { kind: ToolKind; failed?: boolean; className?: string }) {
-  const Icon = ICONS[kind];
+const iconWeightOf = (style: ToolIcons): IconWeight =>
+  style === "gray-solid" || style === "color-solid" ? "solid" : style === "color-duotone" ? "fill" : "regular";
+const isColoredStyle = (style: ToolIcons) => style.startsWith("color-");
+
+function readTheme<T>(select: (state: typeof DEFAULT_PREFERENCE) => T): T {
+  // 部分纯逻辑单测将 @/theme 置为空 mock，此时安全回退到默认值。
+  return typeof useTheme === "function" ? useTheme(select) : select(DEFAULT_PREFERENCE);
+}
+
+function ToolGlyph({ Icon, tone, preset, failed = false, compact = false, kind, className }: {
+  Icon: IconType; tone: string; preset: ToolIcons; failed?: boolean; compact?: boolean; kind: string; className?: string;
+}) {
+  const color = failed ? "text-tool-fail" : isColoredStyle(preset) ? tone : "text-fg-muted";
+  const weight = iconWeightOf(preset);
+  if (preset === "color-halo") {
+    return (
+      <span
+        aria-hidden
+        data-tool={failed ? "failed" : kind}
+        data-tool-style={preset}
+        className={cn("grid size-chip shrink-0 place-items-center rounded-full bg-current/15", color, className)}
+      >
+        <Icon weight="regular" className="size-[calc(var(--tn-size-icon)-4px)]" />
+      </span>
+    );
+  }
+  const sizeClass = preset === "color-duotone" ? "size-[calc(var(--tn-size-icon)-1px)]" : "size-icon-sm";
+  if (compact) {
+    return (
+      <span aria-hidden data-tool={failed ? "failed" : kind} data-tool-style={preset} className={cn("inline-flex shrink-0 items-center justify-center", color, className)}>
+        <Icon weight={weight} className={sizeClass} />
+      </span>
+    );
+  }
   return (
-    <span aria-hidden data-tool={failed ? "failed" : kind} className={cn("grid size-chip shrink-0 place-items-center rounded-full text-white", failed ? "bg-tool-fail" : TONES[kind], className)}>
-      <Icon weight="fill" className="size-[calc(var(--tn-size-icon)-4px)]" />
+    <span aria-hidden data-tool={failed ? "failed" : kind} data-tool-style={preset} className={cn("grid size-chip shrink-0 place-items-center", color, className)}>
+      <Icon weight={weight} className={sizeClass} />
     </span>
   );
 }
 
-/** 收起时四个动作的图标，和展开后每一步的图标各用各的。 */
+export function ToolIcon({ kind, failed = false, preset, compact = false, className }: {
+  kind: ToolKind; failed?: boolean; preset?: ToolIcons; compact?: boolean; className?: string;
+}) {
+  const active = readTheme((state) => state.toolIcons);
+  return <ToolGlyph Icon={ICONS[kind]} tone={COLOR_TONES[kind]} preset={preset ?? active} failed={failed} compact={compact} kind={kind} className={className} />;
+}
+
+/** 收起时四个动作的图标，按外观所选工具图标预设绘制。 */
 const ACTIONS: Record<StepAction, [icon: IconType, tone: string]> = {
   edit: [PencilSimpleIcon, "text-tool-edit"],
   execute: [TerminalWindowIcon, "text-tool-exec"],
@@ -61,15 +102,20 @@ const ACTIONS: Record<StepAction, [icon: IconType, tone: string]> = {
   other: [WrenchIcon, "text-tool-other"],
 };
 
-/** 一个动作的胶囊，只做一次时不写次数。 */
-function ActionPill({ group: { action, count, text, additions, deletions } }: { group: StepGroup }) {
+export function ActionIcon({ action, preset, compact = true }: { action: StepAction; preset?: ToolIcons; compact?: boolean }) {
+  const active = readTheme((state) => state.toolIcons);
   const [Icon, tone] = ACTIONS[action];
+  return <ToolGlyph Icon={Icon} tone={tone} preset={preset ?? active} compact={compact} kind={action} />;
+}
+
+/** 纯图标模式下的单个动作项（无胶囊底，悬停看完整说法）。 */
+function ActionItem({ group: { action, count, text, additions, deletions } }: { group: StepGroup }) {
   return (
     <Tooltip content={text}>
-      <span className="flex h-full shrink-0 items-center gap-1 rounded-full bg-field px-2 tabular-nums">
+      <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
         <span className="sr-only">{text}</span>
-        <Icon data-action className={cn("size-icon-sm", tone)} />
-        {count > 1 && <span aria-hidden className="text-fg"><span className="text-fg-subtle">×</span>{count}</span>}
+        <ActionIcon action={action} />
+        {count > 1 && <span aria-hidden><span className="text-fg-subtle">×</span>{count}</span>}
         {additions !== undefined && <DiffCount additions={additions} deletions={deletions!} />}
       </span>
     </Tooltip>
@@ -195,7 +241,7 @@ function LiveStep({ step, roots, waiting }: { step: StepItem | undefined; roots:
   return (
     <>
       <RunMark state={runState(step, waiting)} />
-      <span className={cn("shrink-0 font-semibold", waiting ? "text-status-waiting" : "text-fg")}>{verb}</span>
+      <span className={cn("shrink-0 font-medium", waiting ? "text-status-waiting" : "text-fg")}>{verb}</span>
       {detail && (
         <span className={cn("min-w-0", files.length ? "flex" : "truncate", MONO.has(kindOf(step!)) && "font-mono text-code")}>
           {files.length ? <StepPaths files={files} roots={roots} /> : detail}
@@ -205,19 +251,61 @@ function LiveStep({ step, roots, waiting }: { step: StepItem | undefined; roots:
   );
 }
 
-/** 做完的一段。放不下时先截文字，前面的胶囊保持完整。 */
+/** 做完的一段。按外观“过程样式”显示为图标 + 文字或纯图标。 */
 function DoneSteps({ steps, roots }: { steps: readonly StepItem[]; roots: string[] }) {
   const t = useT();
+  const stepStyle = readTheme((state) => state.stepStyle);
   const { groups, step, failed, thought } = summarizeSteps(steps);
   const files = step ? stepFiles(step) : [];
   const lines = step?.type === "tool" && step.status === "completed" ? lineTotals([step]) : {};
-  if (groups.length > 0) return (
-    // 只留一行：放不下的换到下一行被裁掉，所以失败数和靠后的动作先让位。
-    <span className="flex h-[calc(var(--tn-size-icon)+6px)] min-w-0 flex-wrap items-center gap-x-1 overflow-hidden">
-      {groups.map((group) => <ActionPill key={group.action} group={group} />)}
-      {failed > 0 && <span className="flex h-full shrink-0 items-center px-1">{t("steps.failed", { count: failed })}</span>}
-    </span>
-  );
+  if (groups.length > 0) {
+    if (stepStyle === "text") {
+      return (
+        <span className="flex min-w-0 items-center gap-2 overflow-hidden">
+          <span className="inline-flex shrink-0 items-center gap-1">
+            {groups.map((group) => <ActionIcon key={group.action} action={group.action} />)}
+          </span>
+          <span className="min-w-0 truncate">
+            {groups.map((group, index) => (
+              <Fragment key={group.action}>
+                {index > 0 && <span aria-hidden className="mx-1.5 text-fg-subtle/50">·</span>}
+                <span>{group.text}</span>
+                {group.additions !== undefined && (
+                  <>
+                    {" "}
+                    <DiffCount additions={group.additions} deletions={group.deletions!} />
+                  </>
+                )}
+              </Fragment>
+            ))}
+            {failed > 0 && (
+              <>
+                <span aria-hidden className="mx-1.5 text-fg-subtle/50">·</span>
+                <span className="text-status-error">{t("steps.failed", { count: failed })}</span>
+              </>
+            )}
+          </span>
+        </span>
+      );
+    }
+    // 纯图标：只留一行，放不下的换到下一行被裁掉，所以失败数和靠后的动作先让位。
+    return (
+      <span className="flex h-[calc(var(--tn-size-icon)+6px)] min-w-0 flex-wrap items-center gap-x-1.5 overflow-hidden">
+        {groups.map((group, index) => (
+          <Fragment key={group.action}>
+            {index > 0 && <span aria-hidden className="text-fg-subtle/50">·</span>}
+            <ActionItem group={group} />
+          </Fragment>
+        ))}
+        {failed > 0 && (
+          <>
+            <span aria-hidden className="text-fg-subtle/50">·</span>
+            <span className="flex h-full shrink-0 items-center text-status-error">{t("steps.failed", { count: failed })}</span>
+          </>
+        )}
+      </span>
+    );
+  }
   return (
     <>
       <ToolIcon kind={kindOf(step ?? steps.findLast((entry) => entry.type === "tool") ?? steps[0]!)} />
@@ -230,12 +318,16 @@ function DoneSteps({ steps, roots }: { steps: readonly StepItem[]; roots: string
           {lines.additions !== undefined && <DiffCount additions={lines.additions} deletions={lines.deletions!} />}
         </span>
       )}
-      {failed > 0 && <span className="shrink-0">{t("steps.failed", { count: failed })}</span>}
+      {failed > 0 && <span className="shrink-0 text-status-error">{t("steps.failed", { count: failed })}</span>}
     </>
   );
 }
 
-/** 还没做完时只写正在做的一步，做完后合并成动作胶囊。live 表示这一段还会继续。 */
+/** 过程行收起态触发器：克制悬停（仅柔亮文字并浮出小箭头），不画整行大灰条。 */
+const stepsTriggerClass =
+  "group flex min-h-row w-full min-w-0 items-center gap-2 rounded-md text-left outline-none transition-colors enabled:hover:text-fg focus-visible:ring-2 focus-visible:ring-focus";
+
+/** 还没做完时只写正在做的一步，做完后合并成一行摘要。live 表示这一段还会继续。 */
 export function StepsRow({ item: { id, steps }, live = false }: { item: StepsItem; live?: boolean | undefined }) {
   const t = useT();
   const { sessionId } = useContext(ThreadContext);
@@ -249,7 +341,7 @@ export function StepsRow({ item: { id, steps }, live = false }: { item: StepsIte
   const canOpen = only !== "";
   return (
     <Collapsible.Root open={open && canOpen} onOpenChange={setOpen} disabled={!canOpen} className="text-steps text-fg-muted">
-      <Collapsible.Trigger className={cn(openRowClass, "transition-colors enabled:hover:text-fg")}>
+      <Collapsible.Trigger className={stepsTriggerClass}>
         {live || current ? <LiveStep step={current} roots={roots} waiting={waiting} /> : <DoneSteps steps={steps} roots={roots} />}
         {canOpen && <OpenCaret />}
         <RowTime steps={steps} waiting={waiting} live={live} />

@@ -57,13 +57,6 @@
   --tn-radius-lg: 18px; /** 卡片、消息、顶栏、输入框 */
   --tn-radius-xl: 22px; /** 托盘、侧边面板、弹窗、弹出菜单、底部弹层 */
   --tn-radius-full: 999px; /** 按钮、胶囊、头像、角标 */
-  --tn-tool-read: #3c9ce8; /** 读取 */
-  --tn-tool-search: #8774e1; /** 搜索 */
-  --tn-tool-edit: #f0922b; /** 编辑 */
-  --tn-tool-exec: #1f9d8a; /** 运行 */
-  --tn-tool-think: #b5860f; /** 思考 */
-  --tn-tool-other: #c75f9b; /** 其他、切换模式 */
-  --tn-tool-fail: #e5534b; /** 失败 */
   --tn-avatar-image-light: #ffffff; /** 上传的透明图片可选的浅色衬底 */
   --tn-avatar-image-dark: #1e2736; /** 上传的透明图片可选的深色衬底 */
   --tn-avatar-image-tile: #c7cfd9; /** 裁剪透明图片时的方格，与浅色衬底交替，只用于预览 */
@@ -120,6 +113,13 @@
   --tn-status-success: #1b7a36; /** 通过、新增 */
   --tn-status-success-surface: #dcf3e1; /** 新增行的底 */
   --tn-status-waiting-surface: #fdeedd;
+  --tn-tool-read: #4c7da8; /** 读取（莫兰迪蓝灰） */
+  --tn-tool-search: #6f5fb0; /** 搜索（莫兰迪紫） */
+  --tn-tool-edit: #a56c30; /** 编辑（莫兰迪暖棕） */
+  --tn-tool-exec: #368073; /** 运行（莫兰迪青绿） */
+  --tn-tool-think: #927630; /** 思考（莫兰迪暗金） */
+  --tn-tool-other: #9c6084; /** 其他、切换模式（莫兰迪玫紫） */
+  --tn-tool-fail: #be423b; /** 失败（莫兰迪珊瑚红） */
   --tn-shadow-1: 0px 1px 2px 0px #1020301a;
   --tn-shadow-2: 0px 2px 14px 0px #1020301f;
   --tn-accent-focus: var(--tn-accent-link);
@@ -300,6 +300,13 @@
     --tn-status-success: #5fcb7d;
     --tn-status-success-surface: #183524;
     --tn-status-waiting-surface: #3b2a18;
+    --tn-tool-read: #6fa4cf;
+    --tn-tool-search: #9888d9;
+    --tn-tool-edit: #cf985c;
+    --tn-tool-exec: #56b0a0;
+    --tn-tool-think: #c2a65c;
+    --tn-tool-other: #bd80a5;
+    --tn-tool-fail: #e57770;
     --tn-shadow-1: 0px 1px 2px 0px #00000055;
     --tn-shadow-2: 0px 2px 14px 0px #00000077;
     --tn-accent-focus: var(--tn-accent-link);
