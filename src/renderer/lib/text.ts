@@ -1,3 +1,6 @@
+import { t } from "@/i18n";
+import type { ReplyKind } from "./reply-card";
+
 /** 一条消息的文字上限（UTF-8 字节），约合 5 万 token。再长的转成附件，由 Agent 按需读取。 */
 export const MAX_TEXT = 150 * 1024;
 
@@ -57,9 +60,14 @@ export function codexText(text: string, markdown?: {
   });
 }
 
+// 折叠回执可能已截断，未闭合时也只留标题或种类。
+export const replyTitles = (markdown: string) => markdown.replace(/^[ \t>]*(\x60{3,}|~{3,})[ \t]*ui[ \t]+(stats|chart|usage|compare)[ \t]*\r?$([\s\S]*?)(?:^[ \t>]*\1[\x60~]*[ \t]*\r?$|(?![\s\S]))/gm,
+  (_, _marker, kind: ReplyKind, body: string) =>
+    /^[ \t>]*title[ \t]*:[ \t]*(.*)$/m.exec(body)?.[1]?.trim() || t(`reply.${kind}`));
+
 /** 回复摘要：去掉代码块和常见 Markdown 标记，压成一段。 */
 export const excerpt = (markdown: string) =>
-  codexText(markdown).replace(/```[\s\S]*?(```|$)/g, " ").replace(/^\s*(#+|>|[-*]|\d+\.)\s+/gm, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+  codexText(replyTitles(markdown)).replace(/```[\s\S]*?(```|$)/g, " ").replace(/^\s*(#+|>|[-*]|\d+\.)\s+/gm, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/[*`]/g, "").replace(/\s+/g, " ").trim().slice(0, 200);
 
 /** 默认按卡片一行约 48 个汉字估算，外文字母算半个。纯文本保留空行。 */

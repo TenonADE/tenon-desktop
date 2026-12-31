@@ -1,6 +1,13 @@
 import { messages } from "../define";
 
 export const thread = messages({
+  "reply.stats": "数字卡",
+  "reply.chart": "图表",
+  "reply.usage": "用量",
+  "reply.compare": "方案对比",
+  "reply.copy": "复制原文",
+  "reply.left": "剩余 {value}",
+  "reply.recommended": "推荐",
   "delegation.authorize": "等待授权",
   "delegation.morePermission": "当前对话为“{from}”。创建 {harness} 任务需要“{to}”。",
   "delegation.partnerPermission": "当前对话为“{from}”。委派给搭档“{name}”（{harness}）需要“{to}”。",
@@ -205,6 +212,13 @@ export const thread = messages({
   "chatLink.done": "完成",
   "chatLink.error": "出错",
 }, {
+  "reply.stats": "Stats",
+  "reply.chart": "Chart",
+  "reply.usage": "Usage",
+  "reply.compare": "Comparison",
+  "reply.copy": "Copy source",
+  "reply.left": "{value} left",
+  "reply.recommended": "Recommended",
   "delegation.authorize": "Authorization required",
   "delegation.morePermission": "This chat uses “{from}”. Creating a {harness} task requires “{to}”.",
   "delegation.partnerPermission": "This chat uses “{from}”. Delegating to partner “{name}” ({harness}) requires “{to}”.",

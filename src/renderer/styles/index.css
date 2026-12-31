@@ -336,6 +336,25 @@ body {
   white-space: nowrap;
 }
 
+.prose-tn .tn-compare :is(th, td) {
+  padding: 8px 12px;
+  white-space: normal;
+}
+.tn-compare :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  background: var(--tn-surface-raised);
+  max-width: 144px;
+}
+.prose-tn .tn-compare tbody th {
+  color: var(--tn-text-body);
+  font-size: inherit;
+  border-color: var(--tn-border-default);
+}
+.tn-compare tbody tr:last-child > * {
+  border-bottom: none;
+}
+
 @keyframes tn-pulse {
   50% {
     opacity: 0.45;
