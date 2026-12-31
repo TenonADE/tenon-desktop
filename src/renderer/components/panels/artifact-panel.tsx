@@ -1,4 +1,4 @@
-import type { ArtifactDetail } from "@tenonade/protocol";
+import { decodeCanvasLayout, type CanvasLayout, type ArtifactDetail } from "@tenonade/protocol";
 import { useEffect, useState } from "react";
 import { Markdown } from "../thread/markdown";
 import { fieldClass, inputClass } from "@/components/ui/field";
@@ -12,7 +12,8 @@ import { Button } from "@/components/ui/button";
 import { CaretDownIcon, DownloadSimpleIcon, GlobeIcon, ListChecksIcon, NotePencilIcon, ArrowClockwiseIcon, ArrowSquareOutIcon, ChatsIcon, PencilSimpleIcon, InfoIcon } from "@/components/ui/icons.gen";
 import { Select } from "@/components/ui/select";
 import { useT } from "@/i18n";
-import { readChunks, webLink, mountArtifact, readArtifactEntry, unmountArtifact, type Artifact } from "@/lib/artifact-host";
+import { ArtifactCanvas } from "./artifact-canvas";
+import { artifactUrl, readChunks, webLink, mountArtifact, readArtifactEntry, unmountArtifact, type Artifact } from "@/lib/artifact-host";
 import { pageTheme } from "@/lib/artifact-theme";
 import { useTheme } from "@/theme";
 import { RequestError } from "@/lib/client";
@@ -43,9 +44,8 @@ export function ArtifactFrame(props: Artifact & { title: string; preview?: boole
       unsubscribe();
     };
   }, [artifactId]);
-  const [src, setSrc] = useState<string>();
+  const [entry, setEntry] = useState<{ openId: string; url: string; layout?: CanvasLayout }>();
   const [failure, setFailure] = useState<"artifacts.forbidden" | "artifacts.failed" | "panels.artifactFailed">();
-  const dragging = usePanels(state => state.dragging);
   useEffect(() => {
     const { openId, url } = mountArtifact(artifactId !== undefined
       ? { hostId, source: "artifact", artifactId, artifactVersion: artifactVersion!, entryPath, css }
@@ -53,11 +53,13 @@ export function ArtifactFrame(props: Artifact & { title: string; preview?: boole
     let closed = false;
     const failed = artifactId ? "artifacts.failed" : "panels.artifactFailed";
     void readArtifactEntry(openId, entryPath).then(file => {
-      if (!closed) {
-        if (file) setSrc(url);
-        else setFailure(failed);
-      }
-    }, error => {
+      if (closed) return;
+      if (!file) return setFailure(failed);
+      const layout = artifactId && entryPath === "canvas.json"
+        ? decodeCanvasLayout(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(file.body)))
+        : undefined;
+      setEntry({ openId, url, layout });
+    }).catch(error => {
       if (closed) return;
       const denied = error instanceof RequestError && error.error.type === "CommandError" && error.error.code === "Forbidden";
       setFailure(artifactId && denied ? "artifacts.forbidden" : failed);
@@ -68,7 +70,14 @@ export function ArtifactFrame(props: Artifact & { title: string; preview?: boole
     };
   }, [hostId, artifactId, artifactVersion, sessionId, projectId, entryPath, css]);
   if (failure) return <PanelNote title={t(failure)} />;
-  if (!src) return <PanelNote title={t("panels.starting")} icon={<Spinner />} />;
+  if (!entry) return <PanelNote title={t("panels.starting")} icon={<Spinner />} />;
+  if (entry.layout) return <ArtifactCanvas layout={entry.layout} renderPage={(page, inert) =>
+    <ArtifactIframe title={page.title} src={artifactUrl(entry.openId, page.path)} preview={inert} />} />;
+  return <ArtifactIframe title={title} src={entry.url} preview={preview} />;
+}
+
+function ArtifactIframe({ title, src, preview }: { title: string; src: string; preview?: boolean }) {
+  const dragging = usePanels(state => state.dragging);
   return <iframe title={title} src={src} inert={preview} tabIndex={preview ? -1 : undefined} sandbox="allow-scripts" referrerPolicy="no-referrer"
     className={cn("size-full border-0", (preview || dragging) && "pointer-events-none")} />;
 }
@@ -259,7 +268,6 @@ export function ArtifactPanel({ hostId, artifactId, title, version, globalPage, 
     </div> : <div className="quiet-scroll min-h-0 flex-1 overflow-auto">
       {unavailable || error ? <PanelNote title={unavailable ?? t("artifacts.failed")} detail={unavailable ? undefined : error} />
         : !current ? <PanelNote title={t(detail ? "artifacts.failed" : "panels.starting")} />
-        : current.entry === "canvas.json" ? <PanelNote title={t("artifacts.unsupported")} />
         : isNote ? markdown === undefined ? <PanelNote title={t("panels.starting")} /> :
           <Markdown note={hostId} id={artifactId} text={markdown} className={article} />
         : <ArtifactFrame source="artifact" key={current.version + "/" + attempt} hostId={hostId} artifactId={artifactId}
