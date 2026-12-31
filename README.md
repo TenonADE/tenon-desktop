@@ -99,7 +99,7 @@ pnpm release pack alpha 0.2.0 "$root" "$out"
 pnpm release publish "$out"
 ```
 
-1. `pack` 只查询 desktop 远端 tag，取同一基础版本下的最大内测序号加一。记录检出目录各仓的 HEAD，使用已有的 `desktop/out` 和 `daemon/dist` 打包，不检出代码、不推送。校验 ad-hoc 签名，扫描自有产物中的常见令牌、私钥、用户目录和内网地址。仅主进程外链图片拦截表的三条 RFC 1918 网段常量按完整行匹配，具体主机地址仍会阻止打包。输出 `Tenon.app`、`Tenon-arm64.dmg`、`Tenon-arm64.zip`、`daemon-arm64.tgz`、固定当前版本的 `install.sh` 和 `manifest.json`。清单包含版本、各仓提交、各文件的文件名、大小和 SHA-256。daemon 版本另带内容摘要。最后用临时目录启动一次 `Tenon.app`，核对版本号。
+1. `pack` 只查询 desktop 远端 tag，取同一基础版本下的最大内测序号加一。记录检出目录各仓的 HEAD，使用已有的 `desktop/out` 和 `daemon/dist` 打包，不检出代码、不推送。校验 ad-hoc 签名，扫描自有产物中的常见令牌、私钥、用户目录和内网地址。仅豁免 daemon 的 `dist/api/network.js` 中完整匹配的内网网段表。输出 `Tenon.app`、`Tenon-arm64.dmg`、`Tenon-arm64.zip`、`daemon-arm64.tgz`、固定当前版本的 `install.sh` 和 `manifest.json`。清单包含版本、各仓提交、各文件的文件名、大小和 SHA-256。daemon 版本另带内容摘要。最后用临时目录启动一次 `Tenon.app`，核对版本号。
 2. `gallery` 只在用户要求截图时运行：`pnpm gallery "$out/Tenon.app" "$out"`。需要 PATH 中有 `cwebp`（`brew install webp`）。从运行中的 App 读取版本号。成品 App 组直接启动指定的包，其余组使用当前 desktop 的构建结果、模拟数据或隔离的真实后台。单独的 Playwright 配置在 `e2e/gallery/`，常规 e2e 不跑这组。32 个界面各拍深浅两张，WebP 全部内嵌在 `$out/gallery/index.html`。缺任一张或网页超过 20 MB 都会失败。截图脚本不写验收记录。
 3. `publish` 按文件原始字节核对 `verified.json` 的 `manifestSha256`，逐个复核清单中的安装包。再确认每个提交都在各自的 `origin/main` 历史中，插件名单取清单对应提交的 daemon。允许 main 已有更新。通过后推同名 tag，原样上传清单、DMG、更新 ZIP、独立 daemon、安装脚本和已登记的 Linux daemon、Windows EXE、Android APK，不重建、不上传截图和验收记录。
 
@@ -238,7 +238,7 @@ A 访问本机走 Unix socket。桌面端重连 B 和 C 时，对每台电脑同
 
 回复里的 PNG、JPEG、GIF 和 WebP 链接及 Markdown 插图可以点开看大图。本地图片链接和 Markdown 插图都会自动另起一行，左侧与所在段落或列表项的正文对齐。句中的图片链接保留文字，缩略图排在这段话之后。滚到可见时取缩略图，读图工具只在成功后展开详情时显示预览。图片由对话所在电脑处理，协商 `sessionImages` 后点击才分段读取原图，旧电脑仍可用文件链接。本地图片链接附带回复编号。目录外的图片优先使用同一轮回复前成功读到的原图。同一对话的后续回复也能复用，前提是最近一次读取该路径成功，且能核实原图。
 
-Markdown 正文中的 Codex visualize 标记显示为 HTML 文件链接，cite 标记隐藏，代码中的标记保留原文。回执和通知摘要只保留 visualize 的标题。缩略图按原比例显示，外部图片进入可见区域时自动加载，失败可点击重试，加载后可点击放大。桌面端只请求公网 HTTP/HTTPS 默认端口，逐次检查跳转，不附带浏览器凭据。单图上限 20 MiB。
+Markdown 正文中的 Codex visualize 标记显示为 HTML 文件链接，cite 标记隐藏，代码中的标记保留原文。回执和通知摘要只保留 visualize 的标题。缩略图按原比例显示，外部图片进入可见区域时自动加载，失败可点击重试，加载后可点击放大。桌面端通过 HTTP 或 HTTPS 请求图片，支持本机、内网、非默认端口和自动跳转，不带 Cookie、登录凭据和来源页。仅支持 PNG、JPEG、WebP 和 GIF，单图上限 20 MiB，15 秒超时。
 
 输入框中的图片和文件按所在电脑分开管理。最多 20 个，单个原文件限 20 MiB，空文件和文件夹不能添加。可解码的大图缩至长边不超过 2000 像素且不超过 3.75 MiB，其他可解码的图片格式转为 PNG 或 JPEG。GIF 和无法解码的文件原样上传。未协商到 `attachments` 的连接不可添加附件。
 

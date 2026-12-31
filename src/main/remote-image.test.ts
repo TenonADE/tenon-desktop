@@ -1,12 +1,40 @@
-import { expect, it } from "vitest";
-import { loadExternalImage, publicImageAddress } from "./remote-image";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { loadExternalImage } from "./remote-image";
 
-it("外链图片只面向公网，不接受凭据、文件、回环、局域网、云元数据或映射地址", async () => {
-  for (const value of ["file:///tmp/a.png", "https://a:b@public.example/a.png", "http://127.1/a.png",
-    "http://169.254.169.254/a.png", "https://[::1]/a.png", "http://[::ffff:127.0.0.1]/a.png"]) {
-    expect(await loadExternalImage(value)).toBeNull();
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+const server = createServer((req, res) => {
+  if (req.url === "/redirect") {
+    res.writeHead(302, { Location: "/image", "Set-Cookie": "session=test" }).end();
+    return;
   }
-  for (const ip of ["10.1.2.3", "172.20.0.1", "192.168.0.42", "100.64.0.1"]) expect(publicImageAddress(ip, 4)).toBe(false);
-  expect(publicImageAddress("93.184.216.34", 4)).toBe(true);
-  expect(publicImageAddress("2606:4700:4700::1111", 6)).toBe(true);
+  if (req.headers.authorization || req.headers.cookie || req.headers.referer) {
+    res.writeHead(403).end();
+    return;
+  }
+  res.setHeader("Content-Type", req.url === "/html" ? "text/html" : "image/png");
+  if (req.url === "/large") res.write(Buffer.alloc(20 * 1024 * 1024));
+  res.end(png);
+});
+
+let base: string;
+beforeAll(async () => {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Missing server address");
+  base = `http://127.0.0.1:${address.port}`;
+});
+afterAll(() => { server.close(); });
+
+it("本机非默认端口的图片可以直接加载或跳转加载，不带凭据和来源页", async () => {
+  expect(await loadExternalImage(base + "/image")).toEqual(png);
+  expect(await loadExternalImage(base + "/redirect")).toEqual(png);
+});
+
+it("拒绝非图片、分块超过 20 MiB、非 HTTP(S) 和带凭据的地址", async () => {
+  for (const url of [base + "/html", base + "/large", "file:///tmp/a.png", base.replace("://", "://a:b@") + "/image"]) {
+    expect(await loadExternalImage(url)).toBeNull();
+  }
 });
