@@ -1,8 +1,7 @@
-import type { ElementContent } from "hast";
-import type { ReactNode } from "react";
+import type { Element, ElementContent } from "hast";
+import type { ComponentType, ReactNode } from "react";
 import { ArrowUpIcon } from "@/components/ui/icons.gen";
 import { intlLocale, useT } from "@/i18n";
-import { webLink } from "@/lib/artifact-host";
 import { cn } from "@/lib/cn";
 import { markdownTree } from "@/lib/markdown-blocks";
 import type { ReplyData } from "@/lib/reply-card";
@@ -53,8 +52,10 @@ function Usage({ rows, values, unit }: ReplyData) {
   );
 }
 
-// 复用 Markdown 行内解析，只开放加粗、代码和网页链接，不嵌套图片或其他块。
-function inline(text: string): ReactNode {
+type CellLink = ComponentType<{ node: Element; href: string; children: ReactNode; inline: boolean }>;
+
+// 只开放加粗、代码和链接，链接沿用所在回复或笔记的打开规则。
+function inline(text: string, Link: CellLink): ReactNode {
   if (!/[*_\x60[<]/.test(text)) return text;
   const first = markdownTree(text).children[0];
   if (first?.type !== "element" || first.tagName !== "p") return text;
@@ -64,35 +65,34 @@ function inline(text: string): ReactNode {
     const children = node.children.map(render);
     if (node.tagName === "strong") return <strong key={index}>{children}</strong>;
     if (node.tagName === "code") return <code key={index}>{children}</code>;
-    const href = String(node.properties.href ?? "");
-    if (node.tagName === "a" && webLink(href)) return <a key={index} href={href} target="_blank" rel="noreferrer">{children}</a>;
+    if (node.tagName === "a") return <Link key={index} node={node} href={String(node.properties.href ?? "")} inline>{children}</Link>;
     return children;
   }
   return first.children.map(render);
 }
 
-function Compare({ header, rows, recommended }: ReplyData) {
+function Compare({ header, rows, recommended, Link }: ReplyData & { Link: CellLink }) {
   const t = useT();
   return (
     <div className="tn-table-scroll overflow-x-auto">
       <table className="tn-compare">
         <thead><tr>{header.map((name, i) => (
           <th key={i} scope="col" className={i === recommended ? "bg-tint" : undefined}>
-            {inline(name)}
+            {inline(name, Link)}
             {i === recommended && <span className="ml-1.5 font-medium text-link">{t("reply.recommended")}</span>}
           </th>
         ))}</tr></thead>
         <tbody>{rows.map((row, index) => (
           <tr key={index}>{row.map((cell, i) => i === 0
-            ? <th key={i} scope="row">{inline(cell)}</th>
-            : <td key={i} className={i === recommended ? "bg-tint" : undefined}>{inline(cell)}</td>)}</tr>
+            ? <th key={i} scope="row">{inline(cell, Link)}</th>
+            : <td key={i} className={i === recommended ? "bg-tint" : undefined}>{inline(cell, Link)}</td>)}</tr>
         ))}</tbody>
       </table>
     </div>
   );
 }
 
-export function ReplyCard({ data }: { data: ReplyData }) {
+export function ReplyCard({ data, Link }: { data: ReplyData; Link: CellLink }) {
   const t = useT();
   return (
     <section className="overflow-hidden rounded-md border border-line bg-raised text-ui wrap-anywhere tabular-nums">
@@ -102,7 +102,7 @@ export function ReplyCard({ data }: { data: ReplyData }) {
       </div>
       {data.kind === "stats" && <Stats {...data} />}
       {data.kind === "usage" && <Usage {...data} />}
-      {data.kind === "compare" && <Compare {...data} />}
+      {data.kind === "compare" && <Compare {...data} Link={Link} />}
       {data.kind === "chart" && <ReplyChart key={data.source} {...data} />}
     </section>
   );

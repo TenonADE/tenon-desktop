@@ -69,7 +69,9 @@ export function parseReplyCard(source: string, body: string): ReplyData | undefi
     values.push(numbers);
   }
   return {
-    kind, source, header, rows, values, line: type === "line",
+    // 原文切片从开始围栏算起，后续行可能带引用或列表前缀。用 remark 已去掉前缀的正文重组。
+    source: opening[0] + body + "\n" + closing[1],
+    kind, header, rows, values, line: type === "line",
     title: settings.get("title"), unit: settings.get("unit"),
     recommended: header.findIndex((name, index) => index > 0 && name === settings.get("recommend")),
   };

@@ -49,6 +49,7 @@ const BlockContext = createContext({ id: "", source: "" });
 
 function Pre({ node }: { node?: Element }) {
   const { id, source } = useContext(BlockContext);
+  const note = useContext(NoteContext);
   const code = node?.children.find((child): child is Element => child.type === "element" && child.tagName === "code");
   if (!code) return null;
   const classes = (code.properties.className as string[] | undefined) ?? [];
@@ -56,7 +57,7 @@ function Pre({ node }: { node?: Element }) {
   const body = textOf(code).replace(/\n$/, "");
   if (info === "ui" && code.position) {
     const data = parseReplyCard(source.slice(code.position.start.offset, code.position.end.offset), body);
-    if (data) return <ReplyCard data={data} />;
+    if (data) return <ReplyCard data={data} Link={note ? NoteAnchor : Anchor} />;
   }
   return (
     <CodeBlock
@@ -97,18 +98,20 @@ function ReplyImage({ src = "", alt = "", kind = "image" }: {
   return <span title={src}>{alt || (kind === "link" ? src : "")}</span>;
 }
 
-function Anchor({ node, href = "", children }: { node?: Element; href?: string; children?: ReactNode }) {
+type AnchorProps = { node?: Element; href?: string; children?: ReactNode; inline?: boolean };
+
+function Anchor({ node, href = "", children, inline }: AnchorProps) {
   const root = useProjectRoot(useContext(ThreadContext).sessionId);
   const images = useContext(ReplyId);
   const target = useMarkdownTarget(linkedFile(href, root), !!images);
   // 图片链接可能包着 Markdown 插图，避免嵌套按钮和链接。
   const image = node?.children.find(child => child.type === "element" && child.tagName === "img");
-  if (images && image?.type === "element") {
+  if (!inline && images && image?.type === "element") {
     if (target?.type === "artifactFile") return <FileLink target={target}>{String(image.properties.alt || target.path)}</FileLink>;
     const src = imagePath(href) ? href : String(image.properties.src ?? "");
     return <ReplyImage src={src} alt={String(image.properties.alt ?? "")} />;
   }
-  if (images && node && imagePath(href) && node.properties.imagePart !== "label") {
+  if (!inline && images && node && imagePath(href) && node.properties.imagePart !== "label") {
     const label = node.children.map(textOf).join("");
     return <ReplyImage src={href} alt={label === href ? "" : label} kind={node.properties.imagePart === "preview" ? "preview" : "link"} />;
   }
@@ -157,11 +160,15 @@ function InlineNoteImage({ src = "", alt = "" }: { src?: string; alt?: string })
     : <span>{alt}</span>;
 }
 
+function NoteAnchor({ href, children, node }: AnchorProps) {
+  return href && webLink(href) && !node?.children.some(c => c.type === "element" && c.tagName === "img")
+    ? <a href={href} target="_blank" rel="noreferrer">{children}</a> : <span>{children}</span>;
+}
+
 const noteComponents: Partial<Components> = {
   pre: Pre,
   table: components.table,
-  a: ({ href, children, node }: { href?: string; children?: ReactNode; node?: Element }) =>
-    href && webLink(href) && !node?.children.some(c => c.type === "element" && c.tagName === "img") ? <a href={href} target="_blank" rel="noreferrer">{children}</a> : <span>{children}</span>,
+  a: NoteAnchor,
   img: InlineNoteImage,
 };
 

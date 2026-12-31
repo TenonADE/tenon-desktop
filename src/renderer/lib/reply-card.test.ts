@@ -52,6 +52,15 @@ it.each([
   expect(parse(kind, body + "\n|二|1|2|")).toBeUndefined();
 });
 
+it("复制引用和列表中的卡片时，围栏和正文都不带外层前缀", () => {
+  const body = two + "一 | 1";
+  const source = "~~~ui stats\n" + body + "\n~~~~";
+  for (const prefix of ["> ", "  ", ">   "]) {
+    const nested = source.replaceAll("\n", "\n" + prefix);
+    expect(parseReplyCard(nested, body)?.source).toBe(source);
+  }
+});
+
 it("围栏必须完整闭合才渲染", () => {
   for (const end of ["", "``", "~~~"]) expect(parse("stats", two + "一|1", end)).toBeUndefined();
 });
