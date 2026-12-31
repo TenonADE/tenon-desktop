@@ -118,6 +118,27 @@ export function playWorkbench(d: MockDaemon, sessionId: string, turn: Turn) {
     d.append(sessionId, { type: "ItemAdded", item: { ...base, id: d.id("created"), type: "todosCreated", todos } });
     reply = "已记下待办。";
   }
+  if (enabled && /做成一个新页面|into a new page/i.test(turn.text) && (todoRef || note)) {
+    const owner = todoRef && d.resourceOwner(todoRef);
+    const todo = todoRef && owner?.todos.get(todoRef.id);
+    const title = (todo?.title ?? note!.title).slice(0, 190) + " · 页面";
+    const id = d.id("page");
+    const entry = "index.html";
+    const bytes = new TextEncoder().encode(report);
+    const version = { version: 1, entry, fileCount: 1, totalBytes: bytes.length, createdAt: at };
+    const page: ArtifactDetail = { id, title, kind: "html", entry, latestVersion: 1, versions: [version], fileCount: 1,
+      totalBytes: bytes.length, sessions: [], sourceSessionId: sessionId, projectId: project?.projectId, createdAt: at, updatedAt: at };
+    d.artifactFiles.set([id, 1, entry].join("/"), bytes);
+    d.setArtifact(id, page);
+    if (todo && !todo.artifact && owner === d) d.setTodo(todo.id, { ...todo, artifact: { id, title }, updatedAt: at });
+    addCard(d, sessionId, turn.id, page);
+    reply = "已做成页面。";
+  }
+  if (enabled && note && /转成一篇新笔记|into a new note/i.test(turn.text)) {
+    const article = d.publishNote(d.id("note"), { title: note.title, markdown: note.summary ?? note.title, projectId: project?.projectId }, at);
+    addCard(d, sessionId, turn.id, article);
+    reply = "已转成笔记。";
+  }
   if (enabled && /存成笔记|保存笔记/.test(turn.text)) {
     const url = "https://example.com/startup";
     const article = d.publishNote(d.id("note"), { ...demoArticle(url), url, projectId: project?.projectId }, at);

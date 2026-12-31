@@ -1,4 +1,6 @@
 import { mkdirSync, statSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
+import { artifactName } from "./artifact-name";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -344,6 +346,14 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle(Channels.loadExternalImage, (event, url: unknown) => {
       checkSender(event);
       return loadExternalImage(url);
+    });
+    ipcMain.handle(Channels.dialogSaveArtifact, async (event, title: string, data: Uint8Array) => {
+      const owner = checkSender(event);
+      if (typeof title !== "string" || !(data instanceof Uint8Array) || data.length > 96 * 1024 * 1024) throw new Error("Invalid artifact");
+      const result = await dialog.showSaveDialog(owner, {
+        defaultPath: artifactName(title), filters: [{ name: "Tenon", extensions: ["tenon"] }],
+      });
+      if (!result.canceled && result.filePath) await writeFile(result.filePath, data);
     });
     ipcMain.handle(Channels.dialogPickDirectory, async (event, title: string) => {
       const result = await dialog.showOpenDialog(checkSender(event), { title, properties: ["openDirectory"] });

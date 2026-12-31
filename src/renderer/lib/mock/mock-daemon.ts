@@ -1,5 +1,6 @@
 // 渲染层内的模拟 daemon：按协议收发 NDJSON 行，实现握手、请求、带 cursor 的事件流、
 // Credit 背压和快照。界面开发（TENON_MOCK=1）和协议客户端测试都用它。
+import { entryKind } from "../artifact-package";
 import { demoArticle } from "./workbench-demo";
 import { sameFolder } from "../sidebar-groups";
 import {
@@ -143,12 +144,19 @@ interface Stream {
   queue: SessionEvent[];
 }
 
+function artifactMime(path: string) {
+  const mime: Record<string, string> = { html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8", md: "text/markdown",
+    js: "text/javascript", css: "text/css", png: "image/png", jpg: "image/jpeg", svg: "image/svg+xml", json: "application/json" };
+  return mime[path.split(".").at(-1)!.toLowerCase()] ?? "application/octet-stream";
+}
+
 function artifactSummary(detail: ArtifactDetail) {
   const { versions: _, ...summary } = detail;
   return summary;
 }
 
 interface Connection {
+  uploads: Map<string, Map<string, { bytes: Uint8Array; received: number }>>;
   unifiedWorkbench?: boolean;
   handlers: TransportHandlers;
   streams: Map<string, Stream>;
@@ -273,6 +281,7 @@ export class MockDaemon {
   }];
   readonly resourcePeers = new Map<string, MockDaemon>();
   readonly todos = new Map<string, TodoSummary>();
+  private readonly imports = new Map<string, string>();
   readonly artifacts = new Map<string, ArtifactDetail>();
   readonly artifactFiles = new Map<string, Uint8Array>();
   readonly plugins = new Map<string, PluginInfo>();
@@ -309,7 +318,7 @@ export class MockDaemon {
   open: OpenTransport = async (handlers) => {
     if (!this.online) throw new Error("Mock daemon offline");
     const connection: Connection = {
-      handlers, streams: new Map(), open: true, greeted: false, activity: false, deletion: false, runtimes: false, plugins: false, views: new Map(), lists: new Set(),
+      handlers, uploads: new Map(), streams: new Map(), open: true, greeted: false, activity: false, deletion: false, runtimes: false, plugins: false, views: new Map(), lists: new Set(),
     };
     this.connections.add(connection);
     return {
@@ -1764,6 +1773,51 @@ export class MockDaemon {
       case "DeleteTodo":
         this.setTodo(command.todoId);
         return { type: "Ok" };
+      case "UploadArtifactFile": {
+        if (!connection.unifiedWorkbench || !this.plugins.get("workbench")?.enabled) throw commandError("Forbidden", "工作台未开启");
+        const { artifactId, uploadId, path, offset, size, data } = command;
+        const key = JSON.stringify([artifactId, uploadId]);
+        const batch = connection.uploads.get(key) ?? new Map<string, { bytes: Uint8Array; received: number }>();
+        const file = batch.get(path);
+        const bytes = decodeBytes(data);
+        if (offset !== (file?.received ?? 0) || file && (file.bytes.length !== size || file.received === size) ||
+          size > 20 * 1024 * 1024 || offset + bytes.length > size || bytes.length > CHUNK) {
+          throw commandError("InvalidArguments", "文件分段不完整");
+        }
+        const part = file ?? { bytes: new Uint8Array(size), received: 0 };
+        part.bytes.set(bytes, offset);
+        part.received += bytes.length;
+        batch.set(path, part);
+        connection.uploads.set(key, batch);
+        return { type: "Ok" };
+      }
+      case "ImportArtifact": {
+        if (!connection.unifiedWorkbench || !this.plugins.get("workbench")?.enabled) throw commandError("Forbidden", "工作台未开启");
+        const { artifactId: id, uploadId, entry, title, url, projectId } = command;
+        const key = JSON.stringify([id, uploadId]);
+        const old = this.artifacts.get(id);
+        const signature = JSON.stringify([uploadId, entry, title, url, projectId]);
+        if (old) {
+          if (this.imports.get(id) !== signature) throw commandError("ArtifactExists", "产物已存在");
+          return { type: "ArtifactPublished", artifact: artifactSummary(old) };
+        }
+        const batch = connection.uploads.get(key);
+        if (!batch?.has(entry) || [...batch.values()].some(f => f.received !== f.bytes.length)) {
+          throw commandError("InvalidArguments", "Incomplete artifact upload or missing entry");
+        }
+        connection.uploads.delete(key);
+        const createdAt = Date.now();
+        const totalBytes = [...batch.values()].reduce((sum, f) => sum + f.received, 0);
+        const version = { version: 1, entry, fileCount: batch.size, totalBytes, createdAt };
+        const kind = entryKind(entry);
+        const artifact: ArtifactDetail = { id, title, url, projectId, entry, kind, fileCount: batch.size, totalBytes,
+          summary: kind === "note" ? new TextDecoder().decode(batch.get(entry)!.bytes).slice(0, 180) : undefined,
+          createdAt, updatedAt: createdAt, sessions: [], latestVersion: 1, versions: [version] };
+        for (const [path, part] of batch) this.artifactFiles.set([id, 1, path].join("/"), part.bytes);
+        this.imports.set(id, signature);
+        this.setArtifact(id, artifact);
+        return { type: "ArtifactPublished", artifact: artifactSummary(artifact) };
+      }
       case "ListArtifacts": {
         const artifacts = [...this.artifacts.values()].filter(a => (!command.projectId || command.projectId === a.projectId) &&
           (!command.sessionId || command.sessionId === a.sourceSessionId) && (!command.query || a.title.includes(command.query)));
@@ -1776,7 +1830,12 @@ export class MockDaemon {
       case "GetArtifact": {
         const artifact = this.artifacts.get(command.artifactId);
         if (!artifact) throw commandError("NotFound", "产物不存在");
-        return { type: "ArtifactDetailResult", artifact };
+        if (!command.version) return { type: "ArtifactDetailResult", artifact };
+        const prefix = [command.artifactId, command.version, ""].join("/");
+        const [first, ...rest] = [...this.artifactFiles].flatMap(([key, bytes]) => key.startsWith(prefix)
+          ? [{ path: key.slice(prefix.length), size: bytes.length, mimeType: artifactMime(key) }] : []);
+        if (!first) throw commandError("NotFound", "版本不存在");
+        return { type: "ArtifactDetailResult", artifact: { ...artifact, files: [first, ...rest] } };
       }
       case "DeleteArtifact":
         this.setArtifact(command.artifactId);
@@ -1786,7 +1845,7 @@ export class MockDaemon {
         const key = [artifactId, artifactVersion, path].join("/");
         const bytes = artifactId && this.artifacts.has(artifactId) && this.artifactFiles.get(key);
         if (!bytes) throw commandError("NotFound", "文件不存在");
-        return { type: "ArtifactFileData", version: digestOf(key), mimeType: path.endsWith(".html") ? "text/html; charset=utf-8" : path.endsWith(".md") ? "text/markdown" : "application/octet-stream",
+        return { type: "ArtifactFileData", version: digestOf(key), mimeType: artifactMime(path),
           size: bytes.length, offset, data: encodeBytes(bytes.subarray(offset, offset + CHUNK)) };
       }
       case "ReadAttachment": {

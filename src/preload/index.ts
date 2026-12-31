@@ -62,6 +62,7 @@ const bridge: DesktopBridge = {
   takePendingPeer: (id, peerRelay) => ipcRenderer.invoke(Channels.hostsPendingPeer, id, peerRelay) as Promise<PendingPeer | undefined>,
   finishPeer: (id, updateId, peerRelay) => ipcRenderer.invoke(Channels.hostsFinishPeer, id, updateId, peerRelay) as Promise<void>,
   saveRoutes: (id, routes, direct) => ipcRenderer.invoke(Channels.hostsSaveRoutes, id, routes, direct) as Promise<boolean>,
+  saveArtifact: (title, data) => ipcRenderer.invoke(Channels.dialogSaveArtifact, title, data),
   pickDirectory: (title) => ipcRenderer.invoke(Channels.dialogPickDirectory, title) as Promise<string | null>,
   loadExternalImage: (url) => ipcRenderer.invoke(Channels.loadExternalImage, url) as Promise<Uint8Array | null>,
   openDirectory: (path) => ipcRenderer.invoke(Channels.shellOpenDirectory, path) as Promise<boolean>,

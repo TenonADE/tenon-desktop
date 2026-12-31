@@ -6,7 +6,7 @@ import { create } from "zustand";
 import type {
   ImportableSession, ProjectSettings,
   Avatar, AvatarUpdate, ProjectAvatar, ProjectAvatarUpdate, ReadAvatar, ReadProjectAvatar, Group, PinScope, UpdateGroup, UpdateProject, UpdateSession, SetAssistSettings, SetInstructionSettings, ApprovalDecision, CreateSession, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, MessageMatch, Partner, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
-  QuestionAnswer, WorkbenchSession, RemoteTarget, Runtime, OpenTopic, SearchMessages, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
+  QuestionAnswer, TodoSummary, WorkbenchSession, RemoteTarget, Runtime, OpenTopic, SearchMessages, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
 } from "@tenonade/protocol";
 import { isWsl, ROUTES, type HostInfo } from "../../shared/bridge";
 import { toastError, toastManager } from "../components/ui/toast";
@@ -1463,6 +1463,17 @@ export function newDraft(options: { hostId?: string; projectId?: string | null; 
   checkDraft(hostId);
   selectSession(null);
   useApp.setState({ focusInput: state.focusInput + 1 });
+}
+
+/** 做页面只是普通提及，不能带“开始做”的卡片，也不复用那张卡片的草稿。 */
+export function todoPageDraft(hostId: string, todo: TodoSummary) {
+  const deviceId = useApp.getState().hosts[hostId]!.deviceId;
+  const key = "$workbench:" + JSON.stringify([deviceId, "todoPage", todo.id]);
+  newDraft({ hostId, projectId: todo.projectId ?? null, workbenchKey: key });
+  if (useApp.getState().hosts[hostId]!.inputs[key]) return;
+  const { id, title } = todo;
+  setInput(key, { text: "@" + title + " " + t("workbench.pagePrompt"), mentions: [{ resource: "todo", id, title, deviceId, start: 0 }] });
+  flushInputs();
 }
 
 export function workbenchDraft(hostId: string, projectId: string | null, resource: "todo" | "artifact", item: { id: string; title: string }, text = "", ownerId = hostId) {

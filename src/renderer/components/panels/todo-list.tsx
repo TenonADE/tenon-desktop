@@ -3,16 +3,17 @@ import { createContext, useContext, useLayoutEffect, useRef, useState } from "re
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup, DialogTrigger } from "@/components/ui/dialog";
 import { fieldClass, inputClass } from "@/components/ui/field";
-import { CaretDownIcon, CaretRightIcon, CheckCircleIcon, CircleIcon, PencilSimpleIcon, TrashIcon } from "@/components/ui/icons.gen";
+import { GlobeIcon, NotePencilIcon, CaretDownIcon, CaretRightIcon, CheckCircleIcon, CircleIcon, PencilSimpleIcon, TrashIcon } from "@/components/ui/icons.gen";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { LocalMark, ProjectIcon } from "@/components/ui/place-icons";
 import { Select } from "@/components/ui/select";
 import { toastError } from "@/components/ui/toast";
 import { intlLocale, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { errorText, openWorkbenchChat, workbenchDraft } from "@/state/actions";
+import { errorText, openWorkbenchChat, todoPageDraft, workbenchDraft } from "@/state/actions";
 import { clientFor } from "@/state/connections";
 import { LOCAL_HOST, oneComputer, useApp, type HostState } from "@/state/store";
-import { changeDestination, changeTodoProject, deliver, deviceHost, deviceName, discardQueued, recentTodoChat, todoParts, workbenchOnline, updateTodo, useDeliveries, type QueuedItem } from "@/state/workbench";
+import { changeDestination, changeTodoProject, deliver, deviceHost, deviceName, discardQueued, recentTodoChat, saveTodoNote, todoParts, workbenchOnline, updateTodo, useDeliveries, useWorkbench, type QueuedItem } from "@/state/workbench";
 import { hostOptions, ProjectPicker, QuadrantMark, QuadrantPicker, quadrants } from "./todo-input";
 
 export interface TodoRow {
@@ -32,7 +33,7 @@ function Links({ text, row }: { text: string; row?: TodoRow }) {
     if (!link) return part;
     return <span key={i}><a className="relative z-10 text-link hover:underline" href={/^https?:/i.test(link) ? link : "https://" + link}
       target="_blank" rel="noreferrer">{link}</a>{part.slice(link.length)}
-      {row?.host && start && <button type="button" className="relative z-10 ml-2 text-meta font-medium text-link hover:underline"
+      {row?.host && !row.todo.artifact && start && <button type="button" className="relative z-10 ml-2 text-meta font-medium text-link hover:underline"
         onClick={() => start(row.host!, row.todo, link)}>{t("notes.saveLink")}</button>}
     </span>;
   });
@@ -142,7 +143,9 @@ function TodoItem({ row, targets, grid, cell }: { row: TodoRow; targets: HostSta
     }}>{todo.artifact.title}
     {!single && artifactHost !== host && <> · {artifactName}<LocalMark hostId={artifactHost?.id} /></>}
   </button>;
-  const linkRow = open && editable && !editing ? row : undefined;
+  const pending = useWorkbench(s => s.queue.find(q => q.hostId === host?.id && q.link?.todoId === todo.id));
+  const noteStatus = useDeliveries(s => pending?.command.type === "SaveNote" ? s[pending.command.artifactId] : undefined);
+  const linkRow = open && editable && !editing && !pending ? row : undefined;
   function change(patch: Parameters<typeof updateTodo>[2]) {
     void updateTodo(host!.id, todo.id, patch).catch(error => toastError(t("workbench.saveFailed"), errorText(error)));
   }
@@ -191,7 +194,20 @@ function TodoItem({ row, targets, grid, cell }: { row: TodoRow; targets: HostSta
               onChange={e => change({ dueDate: e.target.value || null })} />
           </label>
         </div>
+        {pending && noteStatus && <p role="alert" className="text-status-error">{noteStatus}</p>}
         <div className="flex flex-wrap items-center gap-1">{start}
+          <Menu>
+            <MenuTrigger render={<Button size="sm" />}>{t("artifacts.convert")}<CaretDownIcon /></MenuTrigger>
+            <MenuPopup>
+              {!todo.artifact && <MenuItem disabled={noteStatus === null} onClick={() => {
+                try { saveTodoNote(host!.id, todo.id); }
+                catch { toastError(t("notes.saveFailed")); }
+              }}>
+                <NotePencilIcon />{t(pending ? "common.retry" : "notes.saveLink")}
+              </MenuItem>}
+              <MenuItem onClick={() => todoPageDraft(host!.id, todo)}><GlobeIcon />{t("artifacts.makePage")}</MenuItem>
+            </MenuPopup>
+          </Menu>
           <Button variant="ghost" className="ml-auto" size="icon" aria-label={t("workbench.edit")} onClick={() => setEditing(true)}><PencilSimpleIcon /></Button>
           <DeleteTodo row={row} disabled={false} />
         </div>
