@@ -182,7 +182,7 @@ export const inHost = ({ pins, groups, folders }: HostTasks): TaskNode[] => [...
  * 把任务分到总管、话题、稍后提醒、全局置顶和其余。原生子 Agent 只在正文里显示，同项目委派挂在父对话下；
  * 其他项目派出的在自己的项目里单独列出，总管派出的只列用户置顶的。需要用户处理的不进稍后提醒。
  */
-export function sortTasks(order: string[], sessions: Sessions, { agents, dispatched, folders, snoozed, needs, activeAt }: {
+export function sortTasks(order: string[], sessions: Sessions, { agents, dispatched, folders, snoozed, needs, activeAt, lastUserMessageAt }: {
   agents: ReadonlySet<string>;
   /** 总管派出的，隔着几层也算。 */
   dispatched: ReadonlySet<string>;
@@ -191,12 +191,13 @@ export function sortTasks(order: string[], sessions: Sessions, { agents, dispatc
   snoozed: ReadonlySet<string>;
   needs: ReadonlySet<string>;
   activeAt(id: string): number;
+  lastUserMessageAt(id: string): number | undefined;
 }): SidebarTasks {
   const chats = order.filter(id => sessions[id]?.kind !== "subagent");
   const top = taskTree(chats, sessions, (session, parentId) =>
     agents.has(session.id) || agents.has(parentId) || folders[session.id] !== folders[parentId]);
   const result: SidebarTasks = { agents: [], topics: {}, later: [], pinned: [], tasks: [], dispatched: [] };
-  // 总管和话题保持原顺序。
+  // 话题保持原顺序。Domo 只看主对话里的用户发言。
   const others = top.filter((node) => {
     const topicOf = sessions[node.id]?.topicOf;
     if (topicOf) (result.topics[topicOf] ??= []).push(node);
@@ -204,6 +205,8 @@ export function sortTasks(order: string[], sessions: Sessions, { agents, dispatc
     else return true;
     return false;
   });
+  result.agents.sort((a, b) => (lastUserMessageAt(b.id) ?? -1) - (lastUserMessageAt(a.id) ?? -1) ||
+    (sessions[b.id]?.createdAt ?? 0) - (sessions[a.id]?.createdAt ?? 0));
   for (const node of byRecent(others, activeAt)) {
     if (dispatched.has(node.id) && !pinOf(sessions[node.id])) result.dispatched.push(node);
     else if (snoozed.has(node.id) && !includesTask(node, needs)) result.later.push(node);

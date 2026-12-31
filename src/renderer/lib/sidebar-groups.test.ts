@@ -16,14 +16,16 @@ const from = (sessionId: string): Partial<Session> => ({ delegatedFrom: { sessio
 const pin = (scope: SessionPin["scope"], at = 1): Partial<Session> => ({ pin: { scope, at }, pinned: scope === "global" });
 
 /** 归类。带 super-agent 的是总管，由它直接派出的是 dispatched，项目 ID 相同算同一个文件夹，times 是最近活动时间。 */
-function sort(list: Session[], { snoozed = [], needs = [], times = {} }: { snoozed?: string[]; needs?: string[]; times?: Record<string, number> } = {}) {
+function sort(list: Session[], { snoozed = [], needs = [], times = {}, sent = {} }: {
+  snoozed?: string[]; needs?: string[]; times?: Record<string, number>; sent?: Record<string, number>;
+} = {}) {
   const sessions = recordOf(list);
   const order = list.map(({ id }) => id);
   const agents = agentsIn(order, sessions, (id) => !!sessions[id]?.plugins?.length);
   return sortTasks(order, sessions, {
     agents, dispatched: new Set(order.filter((id) => agents.has(sessions[id]?.delegatedFrom?.sessionId ?? ""))),
     folders: Object.fromEntries(list.map(({ id, projectId }) => [id, projectId])),
-    snoozed: new Set(snoozed), needs: new Set(needs), activeAt: (id) => times[id] ?? 0,
+    snoozed: new Set(snoozed), needs: new Set(needs), activeAt: (id) => times[id] ?? 0, lastUserMessageAt: (id) => sent[id],
   });
 }
 
@@ -94,6 +96,17 @@ describe("sortTasks", () => {
   it("父任务不在列表里时按普通任务显示，例如父任务在另一台电脑上", () => {
     expect(outline([project("a")], [session("lost", "a", { parentSessionId: "gone" }), remoteChild("far", "elsewhere"), session("root", "a")]))
       .toEqual(["a: lost far root"]);
+  });
+
+  it("Domo 只看主对话最后的用户消息，空对话按创建时间排在后面", () => {
+    const list = [
+      boss("draft", "a", { createdAt: 50 }), boss("busy", "a", { createdAt: 10 }),
+      boss("new", "b", { createdAt: 60 }), boss("recent", "b", { createdAt: 1 }),
+      session("topic", "a", { topicOf: "busy" }), session("normal", "a"),
+    ];
+    const times = { busy: 100, topic: 200, normal: 500 };
+    expect(text(sort(list, { times, sent: { recent: 30, busy: 20, topic: 200 } }).agents)).toBe("recent busy new draft");
+    expect(text(sort(list, { times, sent: { recent: 30, busy: 40 } }).agents)).toBe("busy recent new draft");
   });
 
   it("总管解绑后，仍按它的话题认出来", () => {

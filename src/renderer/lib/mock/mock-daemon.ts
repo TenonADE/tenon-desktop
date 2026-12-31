@@ -710,7 +710,7 @@ export class MockDaemon {
     };
     this.append(sessionId, { type: "TurnStarted", turn });
     this.append(sessionId, { type: "ItemAdded", item: {
-      type: "userMessage", id: this.id("u"), turnId: turn.id, status: "completed", text,
+      type: "userMessage", id: this.id("u"), turnId: turn.id, status: "completed", text, startedAt: turn.startedAt,
       ...(referenceTitles && { referenceTitles }),
       ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(resourceReferences && { resourceReferences }), ...(partners && { partners }), ...(attachments && { attachments }), ...(replyFrom && { replyFrom }), ...(answersTo && { answersTo }),
     } });
@@ -1091,9 +1091,12 @@ export class MockDaemon {
       const current = items.filter((item) => item.turnId === id);
       return status === "running" ? last(current, reply) ?? last(current, tool) : last(items, reply);
     };
-    const line = this.coordinates(session.plugins) ? [...replyTitles(text() ?? "").replace(/[`*\s]+/g, " ").trim()] : [];
+    const domo = this.coordinates(session.plugins);
+    const line = domo ? [...replyTitles(text() ?? "").replace(/[`*\s]+/g, " ").trim()] : [];
+    const lastUserMessageAt = domo ? items.findLast(item => item.type === "userMessage" && !item.origin && !item.replyFrom)?.startedAt : undefined;
     return {
       sessionId, waitingCount: pending.length, updatedAt: session.updatedAt, ...(status && { status }),
+      ...(lastUserMessageAt !== undefined && { lastUserMessageAt }),
       ...(status && status !== "running" && runId !== session.importedRunId && { endedSeq: log.findLast(event => event.type === "TurnEnded")?.seq }),
       ...(line.length > 0 && { text: line.length > 120 ? line.slice(0, 119).join("") + "…" : line.join("") }),
     };
@@ -1899,7 +1902,7 @@ export class MockDaemon {
         const attachments = this.attached(this.must(sessionId).session, command.attachments);
         const { text, answersTo } = this.takeAnswers(sessionId, command.text, command.answers, command.skipQuestions);
         this.append(sessionId, { type: "ItemAdded", item: {
-          type: "userMessage", id: this.id("u"), turnId, status: "completed", text,
+          type: "userMessage", id: this.id("u"), turnId, status: "completed", text, startedAt: Date.now(),
           ...(references && { references }), ...(referenceTitles && { referenceTitles }), ...(remoteReferences && { remoteReferences }),
           ...(resourceReferences && { resourceReferences }), ...(partners && { partners }), ...(attachments && { attachments }), ...(answersTo && { answersTo }),
         } });

@@ -8,7 +8,7 @@ import { toastError } from "../components/ui/toast";
 import { createSuperAgent, setAvatar, startClients, stopClients, updateDisplay } from "./actions";
 import { useShell } from "./shell";
 import { useRoleDrafts } from "./role-drafts";
-import { LOCAL_HOST, useApp } from "./store";
+import { domoLastUserMessageAt, LOCAL_HOST, useApp } from "./store";
 
 let daemon: MockDaemon;
 vi.mock("../lib/mock/scenario", () => ({ createDemoHosts: () => [{ id: LOCAL_HOST, name: "本机", daemon }] }));
@@ -190,10 +190,25 @@ it("别处换的项目图片，读列表时补读一次", async () => {
 
 it("第二行的文字随活动更新，普通任务没有", async () => {
   const { boss, task } = await start((id) => say(id, "先看 **发布** 清单"));
-  await vi.waitFor(() => expect(host().agentTexts).toEqual({ [boss]: "先看 发布 清单" }));
+  await vi.waitFor(() => expect(host().activities?.[boss]?.text).toBe("先看 发布 清单"));
   say(task, "普通任务的回复");
   say(boss, "清单已核对");
-  await vi.waitFor(() => expect(host().agentTexts).toEqual({ [boss]: "清单已核对" }));
+  await vi.waitFor(() => expect(host().activities?.[boss]?.text).toBe("清单已核对"));
+  expect(host().activities?.[task]?.text).toBeUndefined();
+});
+
+it("Domo 没有摘要文字时，首次连接和插话也保留用户发送时间", async () => {
+  const { boss } = await start((id) => {
+    daemon.startRun(id);
+    daemon.startTurn(id, "开始");
+  });
+  const turnId = daemon.sessions.get(boss)!.activeTurn!.id;
+  const first = host().activities?.[boss]?.lastUserMessageAt;
+  expect(first).toBeDefined();
+  daemon.append(boss, { type: "ItemAdded", item: {
+    type: "userMessage", id: "more", turnId, status: "completed", text: "补充", startedAt: first! + 100,
+  } });
+  await vi.waitFor(() => expect(host().activities?.[boss]?.lastUserMessageAt).toBe(first! + 100));
 });
 
 it("Domo 的完成通知用侧栏摘要，派出的任务只报失败不报完成", async () => {
@@ -214,7 +229,7 @@ it("Domo 的完成通知用侧栏摘要，派出的任务只报失败不报完�
   daemon.endTurn(child, daemon.startTurn(child, "再检查").turn.id, "failed", "找不到清单");
   await vi.waitFor(() => expect(useApp.getState().sessions[child]?.lastTurn?.status).toBe("failed"));
   expect(notify.mock.calls.map(([{ sessionId, body }]) => [sessionId, body])).toEqual([
-    [boss, host().agentTexts[boss]],
+    [boss, host().activities?.[boss]?.text],
     [child, "这一轮失败了：找不到清单"],
   ]);
 });
@@ -222,8 +237,23 @@ it("Domo 的完成通知用侧栏摘要，派出的任务只报失败不报完�
 it("旧 daemon 没有短文字，也不报错", async () => {
   const { boss } = await start((id) => say(id, "看不到的文字"), {});
   await vi.waitFor(() => expect(host().connection.status).toBe("open"));
-  expect(host().agentTexts).toEqual({});
+  expect(host().activities?.[boss]?.text).toBeUndefined();
   expect(useApp.getState().sessions[boss]?.session).toBeDefined();
+});
+
+it("旧电脑没有活动摘要时用已加载的用户消息，收到插件消息不提前", async () => {
+  const { boss } = await start((id) => {
+    daemon.startRun(id);
+    const { turn } = daemon.startTurn(id, "继续");
+    daemon.append(id, { type: "ItemAdded", item: {
+      type: "userMessage", turnId: turn.id, status: "completed", id: "wake", text: "提醒",
+      origin: { kind: "plugin", pluginId: "super-agent" }, startedAt: turn.startedAt! + 1000,
+    } });
+  }, {});
+  await vi.waitFor(() => expect(useApp.getState().sessions[boss]?.stream).toBe("live"));
+  const time = daemon.sessions.get(boss)!.activeTurn!.startedAt;
+  expect(time).toBeDefined();
+  expect(domoLastUserMessageAt(useApp.getState(), boss)).toBe(time);
 });
 
 it("换项目图片衬底复用原图，切回首字母保留文字渐变", async () => {
