@@ -53,6 +53,26 @@ afterEach(() => {
   back.mockClear();
 });
 
+it("本机和跨机对话只在原文中出现一次，按发送时的标题跳转，保留搭档和复制原文", () => {
+  const text = "让 @编辑 对照 @准备发布 和 @Tenon 产品功能展示，@其他 不处理";
+  const html = render({
+    text, references: ["p"], remoteReferences: [{ peerId: "peer", sessionId: "r", title: "Tenon 产品功能展示" }],
+    partners: [{ id: "edit", name: "编辑" }],
+  });
+  expect(html.replace(/<[^>]*>/g, "")).toBe(text);
+  expect(html).toMatch(/data-message-text.*data-partner.*@编辑.*text-link[^>]*>@准备发布<.*text-link[^>]*>@Tenon 产品功能展示</);
+  expect(copy).toBe(text);
+});
+
+it("找不到唯一位置的引用留在正文后，不能给同名或手打的词绑定错误的对话", () => {
+  const text = "参考 @准备发布 和 @准备发布，邮件 test@发布";
+  const html = render({
+    text, references: ["p"], remoteReferences: [{ peerId: "peer", sessionId: "r", title: "发布" }],
+  });
+  expect(html).toContain(text + "</span>");
+  expect(html).toMatch(/邮件 test@发布.*@准备发布.*@发布 · 另一台电脑/);
+});
+
 it.each([false, true])("只收正文，展开后重建仍展开，收起时回到原消息（来源卡 %s）", card => {
   const show = () => render({
     replyFrom: card ? "p" : undefined,
@@ -62,7 +82,7 @@ it.each([false, true])("只收正文，展开后重建仍展开，收起时回�
   });
   const html = show();
   expect(html.includes("bg-mine")).toBe(!card);
-  expect(html).toMatch(/说明.txt.*@准备发布.*@远端引用.*data-folded="u\/text".*tn-clamp/s);
+  expect(html).toMatch(/说明.txt.*data-folded="u\/text".*tn-clamp.*@准备发布.*@远端引用/s);
   expect(html).toMatch(/展开全部.*@编辑.*@校对.*<time/s);
   expect(copy).toBe(item.text);
   toggle();

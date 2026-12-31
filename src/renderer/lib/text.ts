@@ -21,6 +21,17 @@ export const mentionRanges = (text: string, names: string[]) =>
     title: match[1]!, start: match.index, end: match.index + match[0].length,
   })) : [];
 
+/** 已发送的对话引用没有位置。只定位唯一的完整标题，其他引用保留为独立入口。 */
+export function sentMentionStarts(text: string, titles: string[], otherNames: string[]) {
+  const names = [...titles, ...otherNames].filter(Boolean);
+  const positions = new Map<string, number | undefined>();
+  for (const { title, start, end } of mentionRanges(text, names)) {
+    if (/[a-zA-Z0-9_.+-]/.test(text[start - 1] ?? "") || /[\p{L}\p{N}_]/u.test(text[end] ?? "")) continue;
+    positions.set(title, positions.has(title) ? undefined : start);
+  }
+  return titles.map(title => names.indexOf(title) === names.lastIndexOf(title) ? positions.get(title) : undefined);
+}
+
 /** 回复摘要：去掉代码块和常见 Markdown 标记，压成一段。 */
 export const excerpt = (markdown: string) =>
   markdown.replace(/```[\s\S]*?(```|$)/g, " ").replace(/^\s*(#+|>|[-*]|\d+\.)\s+/gm, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")

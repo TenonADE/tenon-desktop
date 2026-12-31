@@ -2,16 +2,18 @@ import type { AgentMessageItem, UserMessageItem } from "@tenonade/protocol";
 import { WorkbenchLink } from "../workbench-link";
 import { ArrowBendUpLeftIcon, GitBranchIcon, PuzzlePieceIcon } from "@/components/ui/icons.gen";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { hourMinute } from "@/lib/ago";
 import { cn } from "@/lib/cn";
 import { assignerOf, sentAt, spokenText, wakeOf, type MessageSource, type ReplyItem } from "@/lib/group-timeline";
 import { peerName } from "@/lib/remote";
 import { firstLine } from "@/lib/steps";
-import { lineCount, splitMentions } from "@/lib/text";
+import { lineCount, sentMentionStarts, splitMentions } from "@/lib/text";
 import { formatTokens } from "@/lib/runtime-status";
 import { useSmoothText } from "@/lib/use-smooth-text";
 import { openDelegatedFrom, openPeerSession, openSession } from "@/state/actions";
+import type { Mention } from "@/state/outbox";
 import type { PluginTurn } from "@/state/session-reducer";
 import { peerHostId, peerHostName, sessionHost, pluginName, titleOf, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
@@ -69,27 +71,51 @@ function PlaceChange({ peerId, sessionId }: { peerId: string | null; sessionId: 
   return <WallNote icon={<><HostIcon hostId={hostId} className="size-icon" />{name && <LocalMark hostId={hostId} />}</>}>{name ? t("message.placeRemote", { name }) : t("message.placeLocal")}</WallNote>;
 }
 
-function SessionLink({ id, hostId }: { id: string; hostId?: string }) {
-  const title = useApp((state) => state.sessions[id]?.session?.title) || id;
-  return (
-    <button type="button" title={id} onClick={() => openSession(id, hostId)}
-      className="block max-w-full truncate text-left text-meta text-link hover:underline">
-      {"@" + title}
-    </button>
-  );
+/** 跨机引用带着发送时的标题。本机只存了 ID，按输入时的规则从会话列表取标题。 */
+function useSessionMentions(item: UserMessageItem, text: string) {
+  const targets = useMemo<Mention[]>(() => [
+    ...(item.references ?? []).map(id => ({ id, title: "" })),
+    ...(item.remoteReferences ?? []).map(({ sessionId: id, peerId, title = "" }) => ({ id, peerId, title })),
+  ], [item.references, item.remoteReferences]);
+  const titles = useApp(useShallow(state => !targets.length ? undefined : targets.map(({ id, title }) => {
+    const session = state.sessions[id]?.session;
+    return title || (session?.title ? titleOf(session).replace(/\s+/g, " ").trim() : "");
+  })));
+  return useMemo(() => {
+    if (!titles) return [];
+    const starts = sentMentionStarts(text, titles, [
+      ...(item.partners ?? []).map(p => p.name),
+      ...(item.resourceReferences ?? []).map(r => r.title),
+    ]);
+    return targets.map((target, i) => ({ ...target, title: titles[i]!, start: starts[i] }))
+      .sort((a, b) => (a.start ?? text.length) - (b.start ?? text.length));
+  }, [targets, titles, text, item.partners, item.resourceReferences]);
 }
 
-/** 另一台电脑上的任务，只读引用。那台电脑没连上时用发送时的标题。 */
-function RemoteLink({ peerId, id, title, hostId }: { peerId: string; id: string; title?: string; hostId?: string }) {
+function SessionLink({ mention: { id, peerId, title, start }, hostId, inline = false, hidden = false }: {
+  mention: Mention; hostId?: string; inline?: boolean; hidden?: boolean;
+}) {
   const t = useT();
-  const label = useApp((state) => state.sessions[id]?.session?.title) || title || t("common.unnamedSession");
-  const computer = useApp((state) => peerHostName(state, peerId));
-  return (
-    <button type="button" title={t("composer.remoteMention", { name: computer })} onClick={() => openPeerSession(id, hostId, peerId)}
-      className="block max-w-full truncate text-left text-meta text-link hover:underline">
-      {`@${label} · ${computer}`}
+  const computer = useApp(state => peerId ? peerHostName(state, peerId) : hostId && state.hosts[hostId]?.name);
+  const label = "@" + (title || t("common.unnamedSession"));
+  const name = peerId ? `${label} · ${computer}` : label;
+  const hint = peerId && computer ? t("composer.remoteMention", { name: computer }) : computer;
+  const open = () => openPeerSession(id, hostId, peerId);
+  if (!inline) return (
+    <button type="button" title={hint} onClick={open} className="block max-w-full truncate rounded-sm bg-hover px-2 text-left text-meta text-link hover:underline">
+      {name}
     </button>
   );
+  // 普通行内元素可以跟着前后文字换行，长标题也不会把整段挤到下一行。
+  return <span data-reference={start} role="button" tabIndex={hidden ? -1 : 0} aria-hidden={hidden || undefined}
+    aria-label={name} title={hint} className="cursor-pointer rounded-sm box-decoration-clone text-link hover:bg-hover focus-visible:bg-hover"
+    onClick={() => { if (window.getSelection()?.isCollapsed !== false) open(); }}
+    onKeyDown={event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        open();
+      }
+    }}>{label}</span>;
 }
 
 /** 来自其他对话的消息（话题首句、代回复、派出的任务首句、子 Agent 任务）。写明来源对话，可点击跳回。 */
@@ -134,18 +160,43 @@ function PartnerTag({ name }: { name: string }) {
   return <span data-partner title={t("pages.settings.partners")} className="rounded-sm bg-hover box-decoration-clone px-1 text-link">@{name}</span>;
 }
 
-function MessageText({ item, text, columns }: { item: UserMessageItem; text: string; columns: number }) {
+function MessageText({ item, text, columns, hostId }: { item: UserMessageItem; text: string; columns: number; hostId?: string }) {
   const { id, partners } = item;
   const key = `${id}/text`;
   const [open, setOpen] = useExpanded(key);
   const returnToMessage = useContext(ReturnToMessage);
   const long = useMemo(() => lineCount(text, columns, true) > 16, [text, columns]);
   const folded = long && !open;
+  const refs = useSessionMentions(item, text);
+  const [hidden, setHidden] = useState<number[]>([]);
+  // 以实际折行位置为准，只为被裁掉的链接补入口。
+  const measure = useCallback((node: HTMLSpanElement | null) => {
+    if (!node || !folded || !refs.length) return;
+    const observer = new ResizeObserver(() => {
+      const bottom = node.getBoundingClientRect().bottom;
+      setHidden(Array.from(node.querySelectorAll<HTMLElement>("[data-reference]"))
+        .filter(link => link.getBoundingClientRect().bottom > bottom)
+        .map(link => Number(link.dataset.reference)));
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [folded, refs]);
+  const partnerNames = partners?.map(({ name }) => name) ?? [];
+  const plain = (value: string) => splitMentions(value, partnerNames)
+    .map((part, at) => at % 2 ? <PartnerTag key={at} name={part} /> : part);
+  const body: ReactNode[] = [];
+  let offset = 0;
+  for (const ref of refs) {
+    const start = ref.start;
+    if (start === undefined) continue;
+    body.push(plain(text.slice(offset, start)), <SessionLink key={start} mention={ref} hostId={hostId} inline hidden={folded && hidden.includes(start)} />);
+    offset = start + ref.title.length + 1;
+  }
+  body.push(plain(text.slice(offset)));
+  const below = refs.filter(r => r.start === undefined || (folded && hidden.includes(r.start)));
   return (
     <>
-      <span data-message-text data-folded={folded ? key : undefined} className={cn(long && "block", folded && "tn-clamp")}>
-        {splitMentions(text, partners?.map(({ name }) => name) ?? []).map((part, at) => at % 2 ? <PartnerTag key={at} name={part} /> : part)}
-      </span>
+      {text && <span ref={measure} data-message-text data-folded={folded ? key : undefined} className={cn(long && "block", folded && "tn-clamp")}>{body}</span>}
       {long && (
         <span className="flex flex-wrap items-center gap-1">
           <TextToggle open={open} onClick={() => {
@@ -153,6 +204,11 @@ function MessageText({ item, text, columns }: { item: UserMessageItem; text: str
             if (open) returnToMessage(id);
           }} />
           {folded && partners?.map(partner => <PartnerTag key={partner.id} name={partner.name} />)}
+        </span>
+      )}
+      {below.length > 0 && (
+        <span className={cn("flex flex-wrap gap-1", text && "mt-1")}>
+          {below.map(ref => <SessionLink key={ref.peerId + "/" + ref.id} mention={ref} hostId={hostId} />)}
         </span>
       )}
     </>
@@ -197,9 +253,7 @@ function MessageBody({ item, text, hostId, at, variant }: {
             "selectable break-words whitespace-pre-wrap",
             card ? "rounded-sm text-ui text-fg-subtle" : "rounded-lg rounded-br-sm bg-mine bg-linear-to-b from-mine-top to-mine px-3.5 py-2 text-fg shadow-mine",
           )}>
-            {item.references?.map((id) => <SessionLink hostId={hostId} key={id} id={id} />)}
-            {item.remoteReferences?.map(({ peerId, sessionId: id, title }) => <RemoteLink hostId={hostId} key={peerId + id} peerId={peerId} id={id} title={title} />)}
-            {text && <MessageText item={item} text={text} columns={columns} />}
+            <MessageText item={item} text={text} columns={columns} hostId={hostId} />
           </div>
         </div>
       )}
