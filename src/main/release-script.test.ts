@@ -114,22 +114,13 @@ function fixture() {
   return { root, desktop, calls, commits, source, output, verify, run, signed };
 }
 
-it("主进程和 daemon 的公开网段表可打包，具体地址、错配前缀及其他文件仍被拦截", () => {
+it("仅放行 daemon 的完整网段表，其他内网地址仍被拦截", () => {
   const { desktop } = fixture();
   mkdirSync(join(desktop, "out/main"));
-  mkdirSync(join(desktop, "dist/daemon"), { recursive: true });
   const main = join(desktop, "out/main/index.js");
   const scan = () => spawnSync(process.execPath, ["--input-type=module", "-e",
     'import { scanRelease } from "./scripts/scan-release.mjs"; scanRelease("package.json")'],
     { cwd: desktop, encoding: "utf8" });
-  const table = '\t["10.0.0.0", 8],\n\t["172.16.0.0", 12],\n\t["192.168.0.0", 16],';
-  writeFileSync(main, table);
-  expect(scan().status).toBe(0);
-  for (const line of ['["10.0.0.1", 8],', '["172.16.0.0", 16],', 'const host = "192.168.0.0"', table + ' "10.2.3.4"']) {
-    writeFileSync(main, line);
-    expect(scan().stderr).toContain("产物含内网地址");
-  }
-  writeFileSync(main, table);
   mkdirSync(join(desktop, "dist/daemon/dist/api"), { recursive: true });
   const daemon = join(desktop, "dist/daemon/dist/api/network.js");
   const subnets = '    ["10.0.0.0", 8], ["172.16.0.0", 12], ["192.168.0.0", 16], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16],';
@@ -138,7 +129,7 @@ it("主进程和 daemon 的公开网段表可打包，具体地址、错配前�
   writeFileSync(daemon, subnets + ' "10.2.3.4"');
   expect(scan().stderr).toContain("产物含内网地址");
   writeFileSync(daemon, subnets);
-  writeFileSync(join(desktop, "dist/daemon/index.js"), table);
+  writeFileSync(main, subnets);
   expect(scan().stderr).toContain("产物含内网地址");
 }, 30000);
 
