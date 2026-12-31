@@ -49,7 +49,7 @@ it("旧草稿保留唯一的引用，同名引用删一处时不猜剩余的 ID"
 
 it("工作台卡片不在正文里，改正文不影响它，也不标出手打的同名文字", () => {
   const card = { id: "t", title: "登录", resource: "todo" as const, card: true as const };
-  const note = { id: "n", title: "登录", resource: "note" as const, start: 3 };
+  const note = { id: "n", title: "登录", resource: "artifact" as const, start: 3 };
   expect(inputMarks("@登录", [card])).toEqual([]);
   expect(editMentions("看看 @登录", [card, note], "@登录", 0)).toEqual([card, { ...note, start: 0 }]);
   expect(editMentions("看看 @登录", [card, note], "", 0)).toEqual([card]);

@@ -210,7 +210,7 @@ export function Composer() {
                 </div>
               )}
             </div>
-            {input.card?.resource === "note" && !locked && <div className="mt-2 flex flex-wrap gap-1.5">
+            {input.card?.resource === "artifact" && !locked && <div className="mt-2 flex flex-wrap gap-1.5">
               <Button size="sm" className="rounded-full bg-selected" onClick={() => input.fillPrompt(t("notes.summaryPrompt"))}>{t("notes.summarize")}</Button>
               {project && <Button size="sm" className="rounded-full bg-selected" onClick={() => input.fillPrompt(t("notes.applyPrompt"))}>{t("notes.apply")}</Button>}
               <Button size="sm" className="rounded-full bg-selected" onClick={() => input.fillPrompt(t("notes.extractPrompt"))}>{t("notes.extract")}</Button>

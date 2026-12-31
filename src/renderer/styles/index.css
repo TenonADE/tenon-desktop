@@ -309,6 +309,11 @@ body {
   border: 0;
   border-top: 1px solid var(--tn-border-default);
 }
+.tn-table-scroll {
+  background:
+    linear-gradient(to left, var(--tn-surface-raised) 50%, transparent) right / 40px 100% no-repeat local,
+    linear-gradient(to left, var(--tn-border-strong), transparent) right / 20px 100% no-repeat scroll;
+}
 .prose-tn table {
   min-width: 100%;
   border-collapse: collapse;

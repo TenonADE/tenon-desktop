@@ -2,12 +2,13 @@
 import type { ReadArtifactFile } from "@tenonade/protocol";
 import { ARTIFACT_SCHEME, type ArtifactAsset } from "../../shared/bridge";
 import { clientFor } from "../state/connections";
+import { themedHtml } from "./artifact-theme";
 import { decodeBytes } from "./attachments";
 import { RequestError } from "./client";
 
 export type Artifact = { hostId: string; entryPath: string } & (
   | { source?: "file"; sessionId: string; projectId?: string }
-  | { source: "artifact"; artifactId: string; artifactVersion: number }
+  | { source: "artifact"; artifactId: string; artifactVersion: number; css?: string }
 );
 
 interface Cache {
@@ -96,6 +97,13 @@ export async function readArtifactEntry(openId: string, path: string): Promise<A
 }
 
 /** 沙箱内请求对所有失败统一返回 404。 */
-export function loadArtifactFile(openId: string, path: string) {
-  return readArtifactEntry(openId, path).catch(() => null);
+export async function loadArtifactFile(openId: string, path: string) {
+  const mount = mounts.get(openId);
+  const file = await readArtifactEntry(openId, path).catch(() => null);
+  if (mount?.source === "artifact" && mount.css && file && /^text\/html\s*(;|$)/i.test(file.mimeType)) {
+    return { ...file, body: themedHtml(file.body, mount.css) };
+  }
+  return file;
 }
+
+export const webLink = (value: string) => /^https?:\/\/[^\s/]+[^\s]*$/i.test(value) && URL.canParse(value);

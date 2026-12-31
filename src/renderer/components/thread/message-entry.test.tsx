@@ -192,7 +192,7 @@ it("正文里的产物、笔记和待办各显示一次，保留原始标题和�
   const html = render({
     text, partners: [{ id: "p", name: "编辑" }], references: ["p"], referenceTitles: { p: "对话" },
     resourceReferences: [
-      { pluginId: "workbench", kind: "note", id: "n", title: "需求" },
+      { pluginId: "workbench", kind: "artifact", id: "n", title: "需求" },
       { pluginId: "workbench", kind: "todo", id: "t", title: "验收" },
       { pluginId: "workbench", kind: "artifact", id: "a", title: "首页" },
     ],
@@ -205,17 +205,17 @@ it("正文里的产物、笔记和待办各显示一次，保留原始标题和�
 it("同名工作台入口标出类型，聊笔记的独立卡片不吸附到手打的同名文字", () => {
   const text = "对照 @首页 和 @首页";
   const html = render({ text, resourceReferences: [
-    { pluginId: "workbench", kind: "note", id: "n", title: "首页" },
+    { pluginId: "workbench", kind: "artifact", id: "n", title: "首页" },
     { pluginId: "workbench", kind: "todo", id: "t", title: "首页" },
   ] });
-  expect(html).toMatch(/对照 @首页 和 @首页.*笔记 · @首页.*待办 · @首页/);
+  expect(html).toMatch(/对照 @首页 和 @首页.*产物 · @首页.*待办 · @首页/);
   const card = render({ text: "请打开 @首页", resourceReferences: [
-    { pluginId: "workbench", kind: "note", id: "n", title: "首页", card: true },
+    { pluginId: "workbench", kind: "artifact", id: "n", title: "首页", card: true },
   ] });
   expect(card).not.toContain("data-reference=");
-  expect(card).toMatch(/<button[^>]*>.*首页.*笔记.*<\/button>.*请打开 @首页/);
+  expect(card).toMatch(/<button[^>]*>.*首页.*产物.*<\/button>.*请打开 @首页/);
   const linked = render({ text: "参考 @首页", references: ["p"], referenceTitles: { p: "首页" },
-    resourceReferences: [{ pluginId: "workbench", kind: "note", id: "n", title: "首页", card: true }] });
+    resourceReferences: [{ pluginId: "workbench", kind: "artifact", id: "n", title: "首页", card: true }] });
   expect(linked).toMatch(/参考 <span data-reference="3"[^>]*>@首页<\/span>/);
 });
 

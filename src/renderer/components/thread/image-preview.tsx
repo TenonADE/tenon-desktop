@@ -20,12 +20,13 @@ function imageError(reason: unknown) {
 
 type Preview = { blob: Blob; url: string; ready?: boolean; version?: string };
 
-export function ImagePreview({ name, path, replyId, itemId, contentIndex, remote, filePath }: ImageTarget & {
-  name: string; remote?: string; filePath?: string;
+export function ImagePreview({ name, path, replyId, itemId, contentIndex, remote, filePath, owner }: ImageTarget & {
+  name: string; owner?: string; remote?: string; filePath?: string;
 }) {
   const t = useT();
   const { sessionId } = useContext(ThreadContext);
-  const hostId = useSlice(sessionId, slice => slice.hostId);
+  const chatHost = useSlice(sessionId, slice => slice.hostId);
+  const hostId = owner ?? chatHost;
   const button = useRef<HTMLButtonElement>(null);
   const [preview, setPreview] = useState<Preview>();
   const [error, setError] = useState<ReturnType<typeof imageError>>();

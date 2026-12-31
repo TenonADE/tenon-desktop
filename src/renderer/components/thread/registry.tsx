@@ -27,7 +27,6 @@ const entryRegistry: { [K in Exclude<ThreadItem["type"], "turnEnd" | "userMessag
   artifact: ArtifactCard,
   todosCreated: WorkbenchEvent,
   todoCompleted: WorkbenchEvent,
-  noteSaved: WorkbenchEvent,
   reply: ReplyEntry,
   steps: StepsRow,
   changes: ChangesRow,

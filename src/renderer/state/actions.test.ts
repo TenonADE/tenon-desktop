@@ -7,7 +7,7 @@ import {
 } from "./actions";
 import { toastManager } from "../components/ui/toast";
 import { isResult } from "../lib/topics";
-import { deleteArtifact, loadArtifacts } from "./artifacts";
+import { deleteArtifact, loadArtifacts } from "./workbench";
 import { connections } from "./connections";
 import { setInput } from "./outbox";
 import { snapshotOf } from "../lib/mock/mock-daemon";
@@ -194,7 +194,9 @@ describe("内置工具全局开关", () => {
     const { demo, client } = connections.get("local")!;
     const version = { entry: "index.html", version: 1, fileCount: 1, totalBytes: 12, createdAt: 1 };
     const artifact = { id: "a", title: "首页", latestVersion: 1, kind: "html" as const, entry: version.entry,
-      fileCount: 1, totalBytes: 12, createdAt: 1, updatedAt: 1, versions: [version] };
+      fileCount: 1, totalBytes: 12, createdAt: 1, updatedAt: 1, sessions: [], versions: [version] };
+    await until(() => useApp.getState().hosts.local.artifactStatus === "ready");
+    const original = [...demo!.artifacts.values()];
     demo!.artifacts.clear();
     demo!.artifacts.set("a", artifact);
     await loadArtifacts("local");
@@ -207,6 +209,7 @@ describe("内置工具全局开关", () => {
     await deleteArtifact("local", "a");
     expect(local().artifacts).toEqual([]);
     expect(local().removedArtifacts?.has("a")).toBe(true);
+    for (const item of original) demo!.artifacts.set(item.id, item);
     await setPluginEnabled("local", "workbench", false);
     expect(local().artifacts).toBeUndefined();
   });
@@ -343,7 +346,7 @@ describe("新话题", () => {
 
   it("新话题和跨项目新对话仅发送一次产物引用，不混入会话 ID", async () => {
     await setPluginEnabled("local", "workbench", true);
-    const resource = { pluginId: "workbench", kind: "artifact", id: "a1", title: "首页" };
+    const resource = { pluginId: "workbench", kind: "artifact", id: "page-0", title: "首页" };
     for (const topic of [true, false]) {
       if (topic) newTopic(main());
       else { newDraft(); setDraft({ projectId: "p-site", runtimeId: "rt-codex" }); }

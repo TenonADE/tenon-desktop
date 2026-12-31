@@ -83,7 +83,7 @@ function useMessageMentions(item: UserMessageItem, text: string) {
     ];
     for (const resource of item.resourceReferences ?? []) {
       const { pluginId, kind, id, title, source, start } = resource;
-      if (pluginId === "workbench" && (kind === "todo" || kind === "note" || kind === "artifact") && !start && !resource.card) {
+      if (pluginId === "workbench" && (kind === "todo" || kind === "artifact") && !start && !resource.card) {
         targets.push({ id, title, resource: kind, deviceId: source?.deviceId, deviceName: source?.name });
       } else cards.push(resource);
     }
@@ -239,8 +239,8 @@ function MessageBody({ item, text, hostId, at, variant }: {
       )}
       {cards.map(({ pluginId, kind, id, title, source }) => (
         <div key={JSON.stringify([pluginId, kind, source?.deviceId, id])} className={cn("flex min-w-0 rounded-md bg-card px-3 py-2 text-fg", card ? "max-w-full" : "tn-mine-width shadow-card")}>
-          {pluginId === "workbench" && hostId && (kind === "todo" || kind === "note" || kind === "artifact")
-            ? <WorkbenchLink hostId={hostId} deviceId={source?.deviceId} name={source?.name} kind={kind} id={id} title={title} card={kind !== "artifact"} />
+          {pluginId === "workbench" && hostId && (kind === "todo" || kind === "artifact")
+            ? <WorkbenchLink hostId={hostId} deviceId={source?.deviceId} name={source?.name} kind={kind} id={id} title={title} card />
             : <span className="truncate text-meta">@{title}</span>}
         </div>
       ))}

@@ -6,7 +6,7 @@ import { connections } from "./connections";
 import { inputHost, setInput, type Input } from "./outbox";
 import { currentPlace, openSnapshot, usePanels } from "./panels";
 import { createHost, useApp } from "./store";
-import { changeTodoProject, moveProblem, noteChatPlace, recentTodoChat, resultHost, resultRows, sameProject, undoResult } from "./workbench";
+import { changeTodoProject, moveProblem, artifactChatPlace, recentTodoChat, resultHost, resultRows, sameProject, undoResult } from "./workbench";
 
 const state = useApp.getState;
 const local = () => state().hosts.local;
@@ -17,7 +17,7 @@ const key = () => inputKey(state());
 const current = () => state().sessions[key()]!;
 const ready = () => vi.waitUntil(() => current()?.stream === "live" && !remote().outbox[key()] && !current().sending);
 const todo = (id: string) => local().todos!.find(item => item.id === id)!;
-const note = () => local().notes!.find(item => item.id === "record")!;
+const note = () => local().artifacts!.find(item => item.id === "record")!;
 const draft = () => inputHost(state(), key())!.inputs[key()]!;
 function onRemote() {
   moveDraft(remote().id);
@@ -33,7 +33,7 @@ beforeAll(async () => {
   startClients(true);
   await vi.waitUntil(() => Object.values(state().hosts).every(h => h.pluginsLoaded && h.projectsLoaded && h.catalog === "current"));
   await setPluginEnabled("local", "workbench", true);
-  await vi.waitUntil(() => local().todoStatus === "ready" && local().noteStatus === "ready");
+  await vi.waitUntil(() => local().todoStatus === "ready" && local().artifactStatus === "ready");
 });
 afterAll(() => { stopClients(); vi.unstubAllGlobals(); });
 
@@ -100,15 +100,15 @@ it("全局待办跨机开始、回到对话、读取最新状态和撤销", asyn
   expect(todo(item.id).status).toBe("inProgress");
 });
 
-it("跨机聊笔记，面板跟随切换，关联对话所在项目，同 ID 产物不共用标签", async () => {
-  workbenchDraft("local", null, "note", note(), "总结");
+it("跨机聊笔记，面板跟随切换，保留产物所属项目，同 ID 产物不共用标签", async () => {
+  workbenchDraft("local", null, "artifact", note(), "总结");
   onRemote();
   const tabs = () => usePanels.getState().places[currentPlace().key]?.tabs;
-  expect(tabs()).toMatchObject([{ hostId: "local", noteId: note().id }]);
+  expect(tabs()).toMatchObject([{ hostId: "local", artifactId: note().id }]);
   await sendInput(key());
   await ready();
-  expect(tabs()).toMatchObject([{ hostId: "local", noteId: note().id }]);
-  expect(noteChatPlace("local", note(), state())).toEqual({ hostId: remote().id, projectId: "p-tenon" });
+  expect(tabs()).toMatchObject([{ hostId: "local", artifactId: note().id }]);
+  expect(artifactChatPlace("local", note())).toEqual({ hostId: "local", projectId: "p-tenon" });
   openSnapshot(remote().id, "page", "B");
   openSnapshot("local", "page", "A", 2);
   expect(tabs()?.slice(-2)).toMatchObject([{ hostId: remote().id }, { hostId: "local", version: 2 }]);
@@ -169,7 +169,7 @@ it("跨机改项目保留笔记和记录，删除失败可以续做，同 ID 不
   await expect(changeTodoProject("local", item.id, dest)).rejects.toThrow(remote().name);
   fail.mockRestore();
   expect(todo(item.id)).toEqual(item);
-  expect(b().todos.get(item.id)).toMatchObject({ ...item, note: { ...item.note, deviceId: local().deviceId } });
+  expect(b().todos.get(item.id)).toMatchObject({ ...item, artifact: { ...item.artifact, deviceId: local().deviceId } });
   await changeTodoProject("local", item.id, dest);
   expect(todo(item.id)).toBeUndefined();
   const other = todo("todo-5");
