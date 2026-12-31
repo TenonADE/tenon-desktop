@@ -4,6 +4,15 @@ import { Markdown } from "./markdown";
 
 const html = (text: string, className?: string) => renderToStaticMarkup(<Markdown id="m" text={text} className={className} />);
 
+it("图表只在围栏闭合后替换，代码示例中的围栏保留原文", () => {
+  const body = "名称 | 数值\n:--- | ---:\n一 | 1";
+  const source = "```ui stats\n" + body;
+  expect(html(source)).not.toContain("复制原文");
+  expect(html("````\n" + source + "\n```\n````")).not.toContain("复制原文");
+  expect(html("~~~ui stats\n" + body + "\n~~~~")).toContain("复制原文");
+  expect(html(source + "\n```")).toContain("复制原文");
+});
+
 it("中文之间的单个换行直接连上，换行挨着加粗或引号时也一样", () => {
   expect(html("观察一天。\n安装包先放 5%")).toContain("<p>观察一天。安装包先放 5%</p>");
   expect(html("**先上线**\n再观察")).toContain("<strong>先上线</strong>再观察");

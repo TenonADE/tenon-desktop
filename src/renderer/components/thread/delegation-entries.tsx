@@ -9,7 +9,7 @@ import { hasDelegationCard, type DelegationsItem } from "@/lib/group-timeline";
 import { describeDelegation, needsGrant } from "@/lib/peers";
 import { modeLabel } from "@/lib/session-config";
 import { elapsedText, firstLine } from "@/lib/steps";
-import { codexText, excerpt } from "@/lib/text";
+import { codexText, excerpt, replyTitles } from "@/lib/text";
 import { cancelDelegation, openDelegatedFrom, openDelegation } from "@/state/actions";
 import { delegationRuntimeLabel, isScratch, originOf, peerHostId, sessionHost, sessionOnline, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
@@ -153,7 +153,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
         {decision && <p className="wrap-break-word whitespace-pre-wrap text-status-waiting">{decision}</p>}
         {summary && !open && (
           <p data-folded={item.id} className="line-clamp-2 wrap-break-word">
-            {receipt?.partial && t("delegation.receiptPartial")}{excerpt(summary) || codexText(summary)}
+            {receipt?.partial && t("delegation.receiptPartial")}{excerpt(summary) || codexText(replyTitles(summary))}
           </p>
         )}
         {open && (

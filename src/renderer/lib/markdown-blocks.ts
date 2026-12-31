@@ -12,7 +12,7 @@ const processor = unified().use(remarkParse).use(remarkGfm).use(remarkRehype);
 /** 用 Markdown 自己的代码范围跳过围栏、缩进和行内代码。 */
 export function markdownTree(source: string) {
   const tree = processor.parse(source);
-  if (!source.includes("\uE200")) return processor.runSync(tree);
+  if (!source.includes("\uE200")) return { ...processor.runSync(tree), source };
   const code: [number, number][] = [];
   function visit(node: typeof tree | (typeof tree.children)[number]) {
     if (node.type === "code" || node.type === "inlineCode") code.push([node.position!.start.offset!, node.position!.end.offset!]);
@@ -26,7 +26,7 @@ export function markdownTree(source: string) {
       return `[${label}](<${path.split("/").map(encodeURIComponent).join("/")}>)`;
     },
   });
-  return processor.runSync(text === source ? tree : processor.parse(text));
+  return { ...processor.runSync(text === source ? tree : processor.parse(text)), source: text };
 }
 
 export const imagePath = (value: string) => /\.(?:webp|png|jpe?g|gif)(?:[?#]|$)/i.test(value);
