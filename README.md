@@ -163,6 +163,8 @@ curl -q -fsSL --proto '=https' https://github.com/TenonADE/tenon-releases/releas
 
 以上地址用于带安装器的最新正式版。预发布版用对应 Release 的安装脚本地址，将 `latest/download` 换成 `download/v<具体版本>`。校验失败、架构不支持或本版没有对应平台包时停止，不更换现有服务。
 
+安装器会检查当前 `PATH` 中的 `tenon` 指向哪里。找不到命令时，终端会显示一行可选的配置命令。复制执行后，当前终端就能用 `tenon`，新终端也会沿用。安装器本身不改 shell 配置。若已有其他同名命令，安装器保留原命令，并给出本次安装的完整路径。
+
 Linux 独立包需在发布前运行 `pnpm release linux "$out"`。手动工作流按桌面清单锁定各仓提交，在 Ubuntu x64 构建、扫描并试装两次，验证身份和进程，再回传 `daemon-linux-x64.tgz`。本地核对版本、来源、提交、大小和 SHA-256，登记 `manifest.linuxDaemon` 和 `verified.json` 的 `linuxRun`。中断后可在七天内用 `pnpm release linux "$out" <运行编号>` 继续。可与 Windows 和 Android 先后登记。新版 Linux 服务和 SSH 更新都只接受这个包，缺包时不能使用 Mac 包代替。WSL2 的打包和启动方式保持不变。
 
 ### 首次打开未签名的包
