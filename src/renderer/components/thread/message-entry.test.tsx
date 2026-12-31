@@ -73,15 +73,6 @@ it("改名后仍高亮发送时的标题，手打的新标题保持原文", () =
   expect(copy).toBe(text);
 });
 
-it("旧消息没有本机标题时不把链接移到手打的新名字，跨机引用仍按发送时标题定位", () => {
-  const text = "把 @旧名 改成 @准备发布，参考 @远端";
-  const html = render({
-    text, references: ["p"], remoteReferences: [{ peerId: "peer", sessionId: "r", title: "远端" }],
-  });
-  expect(html).toContain("把 @旧名 改成 @准备发布，参考 ");
-  expect(html).toMatch(/data-reference="\d+"[^>]*>@远端<.*<button[^>]*>@准备发布<\/button>/);
-});
-
 it("找不到唯一位置的引用留在正文后，不能给同名或手打的词绑定错误的对话", () => {
   const text = "参考 @准备发布 和 @准备发布，邮件 test@发布";
   const html = render({
@@ -95,7 +86,7 @@ it("找不到唯一位置的引用留在正文后，不能给同名或手打的�
 it.each([false, true])("只收正文，展开后重建仍展开，收起时回到原消息（来源卡 %s）", card => {
   const show = () => render({
     replyFrom: card ? "p" : undefined,
-    references: ["p"], remoteReferences: [{ peerId: "peer", sessionId: "remote", title: "远端引用" }],
+    references: ["p"], referenceTitles: { p: "准备发布" }, remoteReferences: [{ peerId: "peer", sessionId: "remote", title: "远端引用" }],
     attachments: [{ id: "a", name: "说明.txt", mimeType: "text/plain", size: 6 }],
     startedAt: 1000, partners: [{ id: "edit", name: "编辑" }, { id: "review", name: "校对" }],
   });

@@ -70,7 +70,7 @@ function PlaceChange({ peerId, sessionId }: { peerId: string | null; sessionId: 
   return <WallNote icon={<><HostIcon hostId={hostId} className="size-icon" />{name && <LocalMark hostId={hostId} />}</>}>{name ? t("message.placeRemote", { name }) : t("message.placeLocal")}</WallNote>;
 }
 
-/** 只用选中时的标题定位，避免把旧消息里手打的新名字当成引用。 */
+/** 只用选中时的标题定位，改名不影响历史消息。 */
 function useSessionMentions(item: UserMessageItem, text: string) {
   return useMemo(() => {
     if (!item.references && !item.remoteReferences) return [];
@@ -92,8 +92,7 @@ function SessionLink({ mention: { id, peerId, title, start }, hostId, inline = f
 }) {
   const t = useT();
   const computer = useApp(state => peerId ? peerHostName(state, peerId) : hostId && state.hosts[hostId]?.name);
-  const fallback = useApp(state => title ? undefined : state.sessions[id]?.session);
-  const label = "@" + (title || (fallback ? titleOf(fallback) : t("common.unnamedSession")));
+  const label = "@" + (title || t("common.unnamedSession"));
   const name = peerId ? `${label} · ${computer}` : label;
   const hint = peerId && computer ? t("composer.remoteMention", { name: computer }) : computer;
   const open = () => openPeerSession(id, hostId, peerId);
