@@ -1792,7 +1792,7 @@ function commandFor(id: string, { text, mentions, attachments, answers, skips, n
   const [remote, ...remotes] = mentions.flatMap(({ id: sessionId, title, peerId }) => peerId ? [{ peerId, sessionId, title }] : []);
   const [partner, ...partners] = mentions.flatMap(({ id: partnerId, title: name, partner: picked }) => picked ? [{ id: partnerId, name }] : []);
   const [resource, ...resources] = mentions.flatMap(m => m.resource ? [{
-    pluginId: "workbench", kind: m.resource, id: m.id, title: m.title, ...(startsTodo(m) && { start: true }),
+    pluginId: "workbench", kind: m.resource, id: m.id, title: m.title, ...(m.card && { card: true }), ...(startsTodo(m) && { start: true }),
     ...(m.deviceId && m.deviceId !== host.deviceId && { source: { deviceId: m.deviceId, name: deviceName(state.hosts, m.deviceId) } }),
   }] : []);
   const message = {

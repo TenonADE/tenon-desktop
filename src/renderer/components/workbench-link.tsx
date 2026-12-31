@@ -39,7 +39,9 @@ export function WorkbenchLink({ hostId: chat, deviceId, name, kind, id, title, c
     kind === "artifact" ? openSnapshot(host.id, id, label) : kind === "note" ? openNotePanel(host.id, id, label) : openTodo(host.id, id);
   if (mention) {
     const computer = host?.name ?? name;
-    return <MentionLink {...mention} label={"@" + title} name={deviceId && computer ? `@${title} · ${computer}` : undefined}
+    const type = t(kind === "artifact" ? "artifacts.title" : kind === "note" ? "notes.title" : "workbench.todos");
+    const target = [type, "@" + title, deviceId && computer].filter(Boolean).join(" · ");
+    return <MentionLink {...mention} label={"@" + title} name={target}
       hint={deleted ? t("workbench.deleted") : computer} open={open} />;
   }
   const description = !draft ? t(kind === "note" ? "notes.title" : "workbench.todos") : note ? t("notes.ref", { source: noteSource(note) || t("notes.self"), count: note.imageCount })

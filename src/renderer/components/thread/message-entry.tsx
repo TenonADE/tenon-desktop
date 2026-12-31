@@ -83,15 +83,12 @@ function useMessageMentions(item: UserMessageItem, text: string) {
     ];
     for (const resource of item.resourceReferences ?? []) {
       const { pluginId, kind, id, title, source, start } = resource;
-      if (pluginId === "workbench" && (kind === "todo" || kind === "note" || kind === "artifact") && !start && text.includes("@" + title)) {
+      if (pluginId === "workbench" && (kind === "todo" || kind === "note" || kind === "artifact") && !start && !resource.card) {
         targets.push({ id, title, resource: kind, deviceId: source?.deviceId, deviceName: source?.name });
       } else cards.push(resource);
     }
     if (!targets.length) return { cards, refs: targets };
-    const starts = sentMentionStarts(text, targets.map(m => m.title), [
-      ...(item.partners ?? []).map(p => p.name),
-      ...cards.map(r => r.title),
-    ]);
+    const starts = sentMentionStarts(text, targets.map(m => m.title), item.partners?.map(p => p.name) ?? []);
     targets.forEach((target, i) => { target.start = starts[i]; });
     targets.sort((a, b) => (a.start ?? text.length) - (b.start ?? text.length));
     return { cards, refs: targets };
