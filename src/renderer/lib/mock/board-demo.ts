@@ -84,9 +84,10 @@ export function seedRelease(d: MockDaemon, deviceId: string, peer: { peerId: str
       receipt: { turnId: "t1", revision: 1, status: "completed", text: reply, deliveredToTurnId: turn.id, ...(summary && { summary }) },
     } });
   };
+  const decision = "从 0.9 升级后，任务和设置都保留了。还缺 0.8 的安装包，没法验证更早的版本。\n先给 0.9 用户发内测版，还是等补齐测试再一起发？";
   card("dl-upgrade", "检查从 0.9 升级是否丢数据", {
     submitted: true, outcome: "partial", text: "升级后任务和设置都在。0.8 及更早的版本没有测，手上没有旧安装包。",
-    openIssues: ["0.8 升级没有验证", "升级时没有进度提示"], decision: "先发内测版，还是直接发正式版？",
+    openIssues: ["0.8 升级没有验证", "升级时没有进度提示"], decision,
   }, "## 检查过程\n\n1. 装 0.9，建 20 个任务。\n2. 覆盖安装 1.0。\n3. 逐个打开核对，全部完整。");
   card("dl-phone", "在手机上过一遍主要流程", { submitted: true, outcome: "done", text: "登录、新建任务和通知都正常。" }, "主要流程都走了一遍，没有发现问题。",
     { deviceId: "MacBook", targetPeerId: peer.peerId, childSessionId: peer.sessionId, parentDeviceId: deviceId, rootDeviceId: deviceId });
@@ -96,7 +97,8 @@ export function seedRelease(d: MockDaemon, deviceId: string, peer: { peerId: str
   d.endTurn(agent, turn.id, "completed");
   const upgrade = text("检查从 0.9 升级", "Check the upgrade from 0.9");
   d.setPluginView("super-agent", "board", list(
-    [{ id: "need", title: text("先发内测版，还是直接发正式版？", "Release a beta first, or go straight to the final version?"), detail: upgrade, place: local, ...at(5), ...session(agent) }],
+    [{ id: "need", title: text(decision, "Upgrading from 0.9 kept all tasks and settings. We’re missing the 0.8 installer.\nSend a beta to 0.9 users now or wait until we finish testing older versions?"),
+      detail: upgrade, actions: ["cancel"], place: local, ...at(5), ...session(agent) }],
     [{ id: "upgrade", title: upgrade, detail: text("升级后任务和设置都在。0.8 及更早的版本没有测。", "Tasks and settings survive the upgrade. 0.8 and earlier were not tested."), ...STATUS.you, place: local, ...at(5), ...session(agent) }],
     [{ id: "phone", title: text("在手机上过一遍主要流程", "Walk through the main flows on a phone"), detail: text("登录、新建任务和通知都正常。", "Sign-in, new tasks and notifications all work."),
       ...STATUS.done, place: { peerId: peer.peerId, ...local }, ...at(40), ...session(peer.sessionId, peer.peerId) }],
