@@ -26,6 +26,8 @@ export function rankCommand({ name, description }: InputCommand, query: string):
 
 /** Agent 自带的常用命令换成界面语言的说明。用户自己装的技能可能重名，和不认得的一样保留原文。 */
 export function describeCommand(command: InputCommand): InputCommand {
+  // ACP 也可能有同名但用途不同的 /review，保留它自己的说明。
+  if (command.name === "review" && command.description) return command;
   const key = `command.builtin.${command.name}`;
   return command.source === "runtime" && hasMessage(key) ? { ...command, description: translate(key) } : command;
 }

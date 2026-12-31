@@ -27,6 +27,7 @@ describe("输入框的 / 命令", () => {
     const text = (source: "runtime" | "skill", name: string) => describeCommand({ source, name, description: "Original" }).description;
     expect(text("runtime", "compact")).toBe("压缩前面的对话，腾出上下文");
     expect(text("runtime", "review")).toBe("Original");
+    expect(describeCommand({ source: "runtime", name: "review" }).description).toBe("审查未提交的改动，或按要求审查");
     expect(text("skill", "compact")).toBe("Original");
   });
 });
