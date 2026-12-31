@@ -12,7 +12,7 @@ import { t as translate, useT } from "@/i18n";
 import { computerNote, managesRemote, projectGroups, projectNote, toggleRemote } from "@/lib/remote-projects";
 import { inputKey, newDraft, setDraft } from "@/state/actions";
 import { deviceHost, sameProject } from "@/state/workbench";
-import { openNotePanel } from "@/state/panels";
+import { openSnapshot } from "@/state/panels";
 import { DRAFT, setInput } from "@/state/outbox";
 import { useShownHosts } from "@/state/shell";
 import { composerHost, managedEntries, managedName, sessionHost, sessionProject, canAddProject, isScratch, useApp } from "@/state/store";
@@ -40,14 +40,14 @@ export function moveDraft(hostId: string) {
   const { text = "", attachments } = input ?? {};
   if (text) parted = attachments?.length ? from.id : undefined;
   if (input) setInput(key, { text: "", mentions: [] }, from.id);
-  // 带着待办或笔记时只认同一个仓库的项目，避免改到那台电脑上次用的项目。
+  // 带着待办或产物时只认同一个仓库的项目，避免改到那台电脑上次用的项目。
   const projectId = mentions.some(m => m.card) ? sameProject(from, draft.projectId ?? null, hosts[hostId]!)
     : draft.projectId === null ? null : undefined;
   newDraft({ hostId, workbenchKey, ...(projectId !== undefined && { projectId }) });
   if (text || mentions.length) setInput(workbenchKey ?? DRAFT, { text, mentions }, hostId);
-  const note = mentions.find(m => m.card && m.resource === "note");
-  const owner = note?.deviceId && deviceHost(hosts, note.deviceId);
-  if (note && owner) openNotePanel(owner.id, note.id, note.title);
+  const artifact = mentions.find(m => m.card && m.resource === "artifact");
+  const owner = artifact?.deviceId && deviceHost(hosts, artifact.deviceId);
+  if (artifact && owner) openSnapshot(owner.id, artifact.id, artifact.title);
   if (attachments?.length) {
     toastManager.add({ title: translate("attach.stayed"), description: translate("attach.stayedHint", { name: from.name }) });
   }

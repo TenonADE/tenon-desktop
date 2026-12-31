@@ -5,9 +5,9 @@ import { fetchPreview } from "./note-fetch";
 import { connections } from "./connections";
 import { useApp } from "./store";
 import {
-  addNote, applyNoteUpdate, lastNotePlace, loadNotes, noteLinkPatch, queuedId,
+  applyArtifactUpdate, loadArtifacts, addNote, lastNotePlace, artifactLinkPatch, setNoteEdit, setNewNote, queuedId,
   addTodo, applyTodoUpdate, changeDestination, deliver, discardQueued, lastTodoPlace, loadTodos, projectKey, restoreWorkbench,
-  setTodoView, todoText, todosOnline, updateTodo, useWorkbench, workbenchProjects,
+  setTodoView, todoText, workbenchOnline, updateTodo, useWorkbench, workbenchProjects,
 } from "./workbench";
 
 const local = () => useApp.getState().hosts.local;
@@ -72,7 +72,7 @@ it("离线提交才记住电脑和项目，重启后同 ID 补发一次，重复
   const place = { hostId: "local", projectId: "p-tenon" };
   expect(lastTodoPlace([local()])).toEqual({ hostId: "local" });
   setMockOnline("local", false);
-  await vi.waitFor(() => expect(todosOnline(local())).toBeFalsy());
+  await vi.waitFor(() => expect(workbenchOnline(local())).toBeFalsy());
   expect(local().todos?.length).toBeGreaterThan(0);
   addTodo(place, "离线加入", "importantUrgent");
   setTodoView("quadrants");
@@ -114,20 +114,20 @@ it("修改象限和状态，清空项目、说明、截止日，完成后可撤�
   expect(item()).toBeUndefined();
 });
 
-it("笔记分页合并推送，后页旧值不能覆盖改名或复活删除项", async () => {
+it("产物分页合并推送，后页旧值不能覆盖改名或复活删除项", async () => {
   const daemon = connection().demo!;
-  const list = local().notes!;
-  expect(list).toHaveLength(daemon.notes.size);
-  expect(daemon.received.some(m => m.type === "Request" && m.command.type === "ListNotes" && m.command.cursor === "3")).toBe(true);
+  const list = local().artifacts!;
+  expect(list).toHaveLength(daemon.artifacts.size);
+  expect(daemon.received.some(m => m.type === "Request" && m.command.type === "ListArtifacts" && m.command.cursor === "3")).toBe(true);
   const last = list.at(-1)!;
-  const loading = loadNotes("local");
-  applyNoteUpdate("local", { type: "NoteUpdated", noteId: last.id, note: { ...last, title: "新标题" } });
-  applyNoteUpdate("local", { type: "NoteUpdated", noteId: list[0]!.id });
+  const loading = loadArtifacts("local");
+  applyArtifactUpdate("local", { type: "ArtifactUpdated", artifactId: last.id, artifact: { ...last, title: "新标题" } });
+  applyArtifactUpdate("local", { type: "ArtifactUpdated", artifactId: list[0]!.id });
   await loading;
-  expect(local().notes?.find(n => n.id === last.id)?.title).toBe("新标题");
-  expect(local().notes?.some(n => n.id === list[0]!.id)).toBe(false);
-  await loadNotes("local");
-  expect(local().notes).toEqual(list);
+  expect(local().artifacts?.find(n => n.id === last.id)?.title).toBe("新标题");
+  expect(local().artifacts?.some(n => n.id === list[0]!.id)).toBe(false);
+  await loadArtifacts("local");
+  expect(local().artifacts).toEqual(list);
 });
 
 it("已经排进微任务的旧预览和失败，在换网址或关闭后都不再调用回调", async () => {
@@ -135,14 +135,14 @@ it("已经排进微任务的旧预览和失败，在换网址或关闭后都不�
   const receive = vi.fn<Parameters<typeof fetchPreview>[4]>();
   try {
     const old = new AbortController();
-    spy.mockResolvedValueOnce({ type: "NotePreview", title: "旧", draftId: "1", imageCount: 0, method: "local" });
+    spy.mockResolvedValueOnce({ type: "NotePreview", title: "旧", markdown: "预览", method: "local" });
     const first = fetchPreview("local", "https://example.com/1", undefined, old.signal, receive);
     old.abort();
     const closed = new AbortController();
     spy.mockRejectedValueOnce(new Error("迟到"));
     const second = fetchPreview("local", "https://example.com/2", undefined, closed.signal, receive);
     closed.abort();
-    spy.mockResolvedValueOnce({ type: "NotePreview", title: "新", draftId: "3", imageCount: 0, method: "firecrawl" });
+    spy.mockResolvedValueOnce({ type: "NotePreview", title: "新", markdown: "预览", method: "firecrawl" });
     await Promise.all([first, second, fetchPreview("local", "https://example.com/3", "firecrawl", new AbortController().signal, receive)]);
     expect(receive).toHaveBeenCalledTimes(1);
     expect(receive).toHaveBeenCalledWith(expect.objectContaining({ title: "新" }));
@@ -151,14 +151,14 @@ it("已经排进微任务的旧预览和失败，在换网址或关闭后都不�
   }
 });
 
-it("自写笔记和纯网址离线保存，重启后按原 ID 补发一次，和待办分开记项目", async () => {
+it("自写笔记和粘贴正文离线保存，重启后按原 ID 补发一次，和待办分开记项目", async () => {
   const daemon = connection().demo!;
-  const place = { hostId: "local", project: { deviceId: "dev-local", projectId: "p-tenon", name: "tenon" } };
-  const before = local().notes;
+  const place = { hostId: "local", projectId: "p-tenon" };
+  const before = local().artifacts;
   setMockOnline("local", false);
-  await vi.waitFor(() => expect(todosOnline(local())).toBeFalsy());
-  expect(local().notes).toEqual(before);
-  addNote({ hostId: "local" }, { url: "https://example.com" });
+  await vi.waitFor(() => expect(workbenchOnline(local())).toBeFalsy());
+  expect(local().artifacts).toEqual(before);
+  addNote({ hostId: "local" }, { url: "https://example.com", markdown: "正文" });
   addNote(place, { markdown: "离线标题\n正文" });
   const ids = saved().queue.map(queuedId);
   useWorkbench.setState(useWorkbench.getInitialState(), true);
@@ -171,48 +171,54 @@ it("自写笔记和纯网址离线保存，重启后按原 ID 补发一次，和
   await vi.waitFor(() => expect(saved().queue).toHaveLength(0));
   await Promise.all(ids.map(deliver));
   for (const id of ids) {
-    expect(daemon.received.filter(m => m.type === "Request" && m.command.type === "SaveNote" && m.command.noteId === id)).toHaveLength(1);
-    expect(local().notes?.filter(n => n.id === id)).toHaveLength(1);
+    expect(daemon.received.filter(m => m.type === "Request" && m.command.type === "SaveNote" && m.command.artifactId === id)).toHaveLength(1);
+    expect(local().artifacts?.filter(n => n.id === id)).toHaveLength(1);
   }
-  expect(daemon.notes.get(ids[0]!)).toMatchObject({ kind: "url", markdown: "" });
-  expect(daemon.notes.get(ids[1]!)).toMatchObject({ title: "离线标题", projects: [place.project] });
+  expect(daemon.artifacts.get(ids[0]!)).toMatchObject({ kind: "note", url: "https://example.com" });
+  expect(daemon.artifacts.get(ids[1]!)).toMatchObject({ title: "离线标题", projectId: place.projectId });
 });
 
-it("预览不入库，存成笔记替换待办链接，草稿和笔记图片都走分段读，重发不覆盖修改", async () => {
+it("预览不入库，存成笔记替换待办链接，按版本分段读正文，重发不覆盖修改", async () => {
   const { client, demo } = connection();
   const url = "https://example.com/startup";
-  const count = demo!.notes.size;
+  const count = demo!.artifacts.size;
   const preview = await client.request({ type: "FetchNote", url });
-  expect(demo!.notes.size).toBe(count);
-  const read = (id: { noteId: string } | { draftId: string }) =>
-    readChunks("local", { type: "ReadArtifactFile", source: "note", ...id, path: preview.coverPath! }, new AbortController().signal);
-  const image = await read({ draftId: preview.draftId });
-  expect(image.mimeType).toBe("image/jpeg");
+  expect(demo!.artifacts.size).toBe(count);
+  expect(preview.markdown).toContain("首屏");
   const todo = demo!.todos.get("todo-6")!;
-  addNote({ hostId: "local" }, { draftId: preview.draftId }, { todoId: todo.id, text: url });
+  addNote({ hostId: "local" }, { title: preview.title, markdown: preview.markdown, url }, { todoId: todo.id, text: url });
   const { command } = saved().queue[0]!;
   if (command.type !== "SaveNote") throw new Error(command.type);
-  const { noteId } = command;
+  const { artifactId } = command;
   await vi.waitFor(() => expect(saved().queue).toHaveLength(0));
-  expect(await read({ noteId })).toEqual(image);
-  expect(demo!.todos.get(todo.id)).toMatchObject({ title: todo.title, description: "参考，先测首屏。", note: { id: noteId, title: preview.title } });
-  expect(noteLinkPatch({ ...todo, title: url, description: url }, url, { id: noteId, title: preview.title }))
-    .toEqual({ title: preview.title, description: null, noteId });
-  expect(noteLinkPatch({ ...todo, title: url + "-extra", description: "其他 " + url }, url, { id: noteId, title: preview.title }))
-    .toEqual({ description: "其他", noteId });
-  const remote = Object.values(useApp.getState().hosts).find(h => h.id !== "local")!;
-  const project = remote.projects.find(p => p.id === "p-tenon")!;
-  const projects = [{ deviceId: project.deviceId, projectId: project.id, name: project.name }];
-  await client.request({ type: "UpdateNote", noteId, projects });
-  expect(local().notes?.find(n => n.id === noteId)?.projects).toEqual(projects);
-  expect(remote.deviceId).toBe(project.deviceId);
-  await client.request({ type: "UpdateNote", noteId, title: "新标题", markdown: "新正文", projects: [] });
-  expect(local().notes?.find(n => n.id === noteId)?.projects).toEqual([]);
-  expect((await client.request(command)).note.title).toBe("新标题");
-  expect((await client.request({ type: "GetNote", noteId })).note.markdown).toBe("新正文");
-  await client.request({ type: "DeleteNote", noteId });
-  expect(local().notes?.some(n => n.id === noteId)).toBe(false);
-  expect(demo!.todos.get(todo.id)?.note).toBeUndefined();
+  const read = async (artifactVersion: number) => new TextDecoder().decode((await readChunks("local",
+    { type: "ReadArtifactFile", source: "artifact", artifactId, artifactVersion, path: "note.md" }, new AbortController().signal)).body);
+  expect(await read(1)).toBe(preview.markdown);
+  expect(demo!.todos.get(todo.id)).toMatchObject({ title: todo.title, description: "参考，先测首屏。", artifact: { id: artifactId, title: preview.title } });
+  expect(artifactLinkPatch({ ...todo, title: url, description: url }, url, { id: artifactId, title: preview.title }))
+    .toEqual({ title: preview.title, description: null, artifactId });
+  expect(artifactLinkPatch({ ...todo, title: url + "-extra", description: "其他 " + url }, url, { id: artifactId, title: preview.title }))
+    .toEqual({ description: "其他", artifactId });
+  await client.request({ type: "UpdateArtifact", artifactId, projectId: "p-tenon" });
+  expect(local().artifacts?.find(n => n.id === artifactId)?.projectId).toBe("p-tenon");
+  const key = JSON.stringify(["local", artifactId]);
+  const draft = { title: "草稿", markdown: "我的正文", expectedVersion: 1 };
+  const original = { title: preview.title, markdown: preview.markdown };
+  setNoteEdit(key, { ...draft, original });
+  await client.request({ type: "UpdateArtifact", artifactId, title: "新标题", markdown: "新正文", expectedVersion: 1, projectId: null });
+  expect((await client.request(command)).artifact.title).toBe("新标题");
+  await expect(client.request({ type: "UpdateArtifact", artifactId, ...draft })).rejects.toMatchObject({ error: { code: "ArtifactChanged" } });
+  restoreWorkbench();
+  expect(saved().edits?.[key]).toEqual({ ...draft, original });
+  expect((await client.request({ type: "GetArtifact", artifactId })).artifact.latestVersion).toBe(2);
+  await client.request({ type: "UpdateArtifact", artifactId, ...draft, expectedVersion: 2 });
+  setNoteEdit(key);
+  expect(await read(3)).toBe("我的正文");
+  expect(await read(2)).toBe("新正文");
+  expect(await read(1)).toBe(preview.markdown);
+  await client.request({ type: "DeleteArtifact", artifactId });
+  expect(local().artifacts?.some(n => n.id === artifactId)).toBe(false);
+  expect(demo!.todos.get(todo.id)?.artifact).toBeUndefined();
 });
 
 it("四种抓取失败分别返回协议错误码，换方式可抓无图正文", async () => {
@@ -221,8 +227,7 @@ it("四种抓取失败分别返回协议错误码，换方式可抓无图正文"
     firecrawl: "FirecrawlNotConfigured" }).map(([path, code]) =>
     expect(client.request({ type: "FetchNote", url: "https://example.com/" + path })).rejects.toMatchObject({ error: { code } })));
   const result = await client.request({ type: "FetchNote", url: "https://example.com/plain", method: "firecrawl" });
-  expect(result).toMatchObject({ method: "firecrawl", imageCount: 0 });
-  expect(result.coverPath).toBeUndefined();
+  expect(result).toMatchObject({ method: "firecrawl", markdown: expect.any(String) });
   const recovered = await client.request({ type: "FetchNote", url: "https://example.com/empty", method: "firecrawl" });
   expect(recovered.method).toBe("firecrawl");
 });
@@ -231,7 +236,7 @@ it("移除电脑后保留未送达项，可删除或改投另一台的全局", a
   const remote = Object.values(useApp.getState().hosts).find(h => h.id !== "local")!;
   await setPluginEnabled(remote.id, "workbench", true);
   setMockOnline(remote.id, false);
-  await vi.waitFor(() => expect(todosOnline(useApp.getState().hosts[remote.id])).toBeFalsy());
+  await vi.waitFor(() => expect(workbenchOnline(useApp.getState().hosts[remote.id])).toBeFalsy());
   for (const title of ["删除", "改投"]) addTodo({ hostId: remote.id, projectId: "p-tenon" }, title);
   const key = projectKey("local", local().projects.find(p => p.id === "p-tenon")!);
   expect(saved().projectHosts[key]).toBe(remote.id);
@@ -245,4 +250,28 @@ it("移除电脑后保留未送达项，可删除或改投另一台的全局", a
   const moved = connection().demo!.todos.get(queuedId(second!));
   expect(moved?.title).toBe("改投");
   expect(moved?.projectId).toBeUndefined();
+});
+
+it("新笔记和修改按电脑保留，恢复原文或确认放弃后不再恢复草稿", () => {
+  const newNote = { place: { hostId: "local" }, text: "还在写" };
+  setNewNote(newNote);
+  const key = JSON.stringify(["local", "a"]);
+  const original = { title: "标题", markdown: "原文" };
+  const clean = { ...original, original, expectedVersion: 1 };
+  setNoteEdit(key, clean);
+  expect(saved().edits?.[key]).toBeUndefined();
+  setNoteEdit(key, { ...clean, markdown: "新内容" });
+  restoreWorkbench();
+  expect(saved().newNote).toEqual(newNote);
+  expect(saved().edits?.[key]?.markdown).toBe("新内容");
+  expect(saved().edits?.[JSON.stringify(["other", "a"])]).toBeUndefined();
+  setNoteEdit(key, clean);
+  restoreWorkbench();
+  expect(saved().edits?.[key]).toBeUndefined();
+  setNoteEdit(key, { ...clean, title: "新标题" });
+  setNoteEdit(key);
+  setNewNote();
+  restoreWorkbench();
+  expect(saved().edits?.[key]).toBeUndefined();
+  expect(saved().newNote).toBeUndefined();
 });

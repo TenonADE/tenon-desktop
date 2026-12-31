@@ -6,7 +6,7 @@ import { connections } from "./connections";
 import { hasInput, inputHost, setInput } from "./outbox";
 import { currentPlace, usePanels } from "./panels";
 import { createHost, useApp } from "./store";
-import { noteChatPlace, recentTodoChat, resultRows, undoResult, updateTodo } from "./workbench";
+import { artifactChatPlace, recentTodoChat, resultRows, undoResult, updateTodo } from "./workbench";
 
 const state = useApp.getState;
 const local = () => state().hosts.local;
@@ -14,7 +14,7 @@ const daemon = () => connections.get("local")!.demo!;
 const key = () => inputKey(state());
 const current = () => state().sessions[key()]!;
 const todo = (id: string) => local().todos!.find(item => item.id === id)!;
-const note = (id: string) => local().notes!.find(item => item.id === id)!;
+const note = (id: string) => local().artifacts!.find(item => item.id === id)!;
 const ready = () => vi.waitUntil(() => current()?.stream === "live" && !local().outbox[key()] && !current().sending);
 const assistant = () => setDraft({ runtimeId: "rt-codex", remote: undefined });
 
@@ -27,16 +27,15 @@ beforeAll(async () => {
   startClients(true);
   await vi.waitUntil(() => Object.values(state().hosts).every(h => h.pluginsLoaded && h.projectsLoaded && h.catalog === "current"));
   await setPluginEnabled("local", "workbench", true);
-  await vi.waitUntil(() => local().todoStatus === "ready" && local().noteStatus === "ready");
+  await vi.waitUntil(() => local().todoStatus === "ready" && local().artifactStatus === "ready");
 });
 afterAll(() => { stopClients(); vi.unstubAllGlobals(); });
 
-it("笔记取筛选项目，其次取最近聊过的关联项目，没聊过不猜", () => {
+it("聊产物优先用筛选项目，再用所属项目，未归属时不猜", () => {
   const article = note("long");
-  expect(noteChatPlace("local", article, state(), { hostId: "local", projectId: "p-site" }).projectId).toBe("p-site");
-  expect(noteChatPlace("local", article, state()).projectId).toBe("p-tenon");
-  expect(noteChatPlace("local", { ...article, projects: [] }, state())).toEqual({ hostId: "local" });
-  expect(noteChatPlace("local", note("release"), state())).toEqual({ hostId: "local" });
+  expect(artifactChatPlace("local", article, { hostId: "local", projectId: "p-site" }).projectId).toBe("p-site");
+  expect(artifactChatPlace("local", article).projectId).toBe("p-tenon");
+  expect(artifactChatPlace("local", note("startup")).projectId).toBeUndefined();
 });
 
 it("全局待办空文可发，换电脑保留原卡片；换回选项目开始，勾掉后撤销", async () => {
@@ -79,11 +78,11 @@ it("全局待办空文可发，换电脑保留原卡片；换回选项目开始�
 
 it("聊笔记必须有文字，发送后文章保留；撤销仅删除本批未被修改的条目", async () => {
   const article = note("release");
-  workbenchDraft("local", null, "note", article);
+  workbenchDraft("local", null, "artifact", article);
   const place = currentPlace().key;
   setDraft({ projectId: "p-site" });
   expect(currentPlace().key).toBe(place);
-  expect(usePanels.getState().places[place]?.tabs).toMatchObject([{ noteId: article.id }]);
+  expect(usePanels.getState().places[place]?.tabs).toMatchObject([{ artifactId: article.id }]);
   assistant();
   const input = local().inputs[key()]!;
   expect(hasInput(input)).toBe(false);
@@ -92,11 +91,12 @@ it("聊笔记必须有文字，发送后文章保留；撤销仅删除本批未�
   setInput(key(), { ...input, text: "把这篇笔记整理成待办。" });
   await sendInput(key());
   await ready();
-  expect(usePanels.getState().places[key()]?.tabs).toMatchObject([{ noteId: article.id }]);
-  expect(note(article.id).projects.some(p => p.projectId === "p-site")).toBe(true);
+  expect(usePanels.getState().places[key()]?.tabs).toMatchObject([{ artifactId: article.id }]);
+  expect(note(article.id).projectId).toBe(article.projectId);
+  expect(note(article.id).sessions[0]?.sessionId).toBe(key());
   const batch = current().items.find(i => i.type === "todosCreated")!;
   const [a, b] = batch.todos;
-  expect(todo(a.todoId).note?.id).toBe(article.id);
+  expect(todo(a.todoId).artifact?.id).toBe(article.id);
   await updateTodo("local", b!.todoId, { status: "inProgress" });
   expect(resultRows(local(), batch).map(r => r.canUndo)).toEqual([true, false]);
   await undoResult(key(), batch);
@@ -106,11 +106,8 @@ it("聊笔记必须有文字，发送后文章保留；撤销仅删除本批未�
   setInput(key(), { text: "把文章存成笔记", mentions: [] });
   await sendInput(key());
   await ready();
-  const saved = current().items.find(i => i.type === "noteSaved")!;
-  expect(note(saved.noteId).site).toBe("example.com");
-  await undoResult(key(), saved);
-  expect(note(saved.noteId)).toBeUndefined();
-  expect(resultRows(local(), saved)[0]?.status).toBe("deleted");
+  const saved = current().items.find(i => i.type === "artifact")!;
+  expect(note(saved.artifactId).url).toBe("https://example.com/startup");
   expect(note(article.id)).toBeDefined();
 });
 

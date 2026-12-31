@@ -284,14 +284,16 @@ Markdown 正文中的 Codex visualize 标记显示为 HTML 文件链接，cite �
 
 ## 工作台
 
-内置插件“工作台”（`workbench`）放待办、笔记和产物，每台电脑单独开启，默认关闭，从图标栏进入。规则见 [决策记录](../docs/decisions.md#工作台)。
+内置插件“工作台”（`workbench`）放待办和产物，每台电脑单独开启，默认关闭，从图标栏进入。规则见 [决策记录](../docs/decisions.md#工作台)。
 
-- 左边一列待办，可切换四象限，右边是笔记和产物卡片。内容按电脑、种类和 ID 区分，待办和笔记协商 `workbench`，产物协商 `artifacts`。
+- 左边一列待办，可切换四象限。右边按电脑分页读取产物，可按笔记、页面、画布筛选。统一协商 `unifiedWorkbench`，未支持时先升级对应电脑。画布目前只显示卡片和暂不支持的提示。
+- 对话卡片打开当时的版本。笔记正文通过 `ReadArtifactFile` 读取，按主题渲染 Markdown，外部图片滚到可见位置才加载。保存正文时附上编辑起点 `expectedVersion`。仅在有修改时保留本机草稿，恢复时提示。遇到新版本可查看新版或将草稿保存为最新版。确认放弃修改后清除草稿并回到最新版。
+- 仅已发布的 HTML 产物在沙箱响应中加入 `artifact.gen.css` 和当前主题变量。页面自己的样式优先，快照和项目目录里的文件保持原样。主题、强调色或深浅色变化时重载已打开的页面，页面中的临时状态会重置。
 - 新待办和新笔记先存进本机 `tenon:workbench` 队列，得到 daemon 回复才移出，断线或重启后用原 ID 重发。
-- “开始做”和“和 Agent 聊这篇”打开单独存放的新对话草稿，那一条作为卡片挂在输入框上方，点叉号去掉。带着卡片换电脑时选同一个仓库的项目，没有就选“无项目”。
-- 输入框里的 `@` 也列出在线电脑上的待办、笔记和产物，最多带 20 条，在正文里标色，删掉 `@标题` 就取消。
-- 两台电脑之间只要有一条连接，双方的 Agent 就能读写对方的待办、笔记和产物，不能删除。两端都要支持 `resourceAccess`，只需存放内容的电脑开启工作台。跨机引用随消息带上 `source: { deviceId, name }`，App 不必连着来源电脑。对话所在电脑拒收时，提示原因，消息留在输入框或队列里。
-- 待办改到另一台电脑的项目时，先 `ImportTodo` 再 `DeleteTodo`，保留 ID，笔记留在原电脑。
+- “开始做”和“和 Agent 聊”打开单独存放的新对话草稿，那一条作为卡片挂在输入框上方，点叉号去掉。带着卡片换电脑时选同一个仓库的项目，没有就选“无项目”。
+- 输入框里的 `@` 也列出在线电脑上的待办和产物，最多带 20 条，在正文里标色，删掉 `@标题` 就取消。
+- 两台电脑之间只要有一条连接，双方的 Agent 就能读写对方的待办和产物，不能删除。两端都要支持 `resourceAccess`，只需存放内容的电脑开启工作台。跨机引用随消息带上 `source: { deviceId, name }`，App 不必连着来源电脑。对话所在电脑拒收时，提示原因，消息留在输入框或队列里。
+- 待办改到另一台电脑的项目时，先 `ImportTodo` 再 `DeleteTodo`，保留 ID，关联产物留在原电脑。
 
 ## 插件
 
@@ -526,12 +528,12 @@ TENON_E2E_REAL=1 pnpm e2e   # 再加真实 Claude 和 Codex，需登录两个 CL
 | `pnpm typecheck` | 分别检查主进程、preload、渲染层和端到端测试 |
 | `pnpm lint` | Oxlint |
 | `pnpm test` | Vitest：任务条目 reducer（按 protocol 样例逐条折叠并与快照比对）、行状态、步骤分组与摘要、任务概览的汇总、平滑输出、工具输出、Markdown 分块、代码高亮、协议客户端（cursor 补推、去重、背压、快照、版本拒绝、幂等重发）、v4 的 Agent 推送、自动批准、分出新任务、无项目任务、交办开关、额度和错误分类文案、MCP 表单校验、命令面板搜索、后退前进和浏览记录、侧栏的归类、分组、置顶、稍后提醒和状态视图的分区、显示哪些电脑、权限和模型选项、草稿与待发队列、主题校验、界面文案字典等 |
-| `pnpm gen` / `pnpm gen:check` | 由 `../design/` 生成 / 检查 `tokens.gen.css`、`theme-tokens.gen.ts` 和 `assets/domo/`，需要并排检出 `design/` 并在那里运行过 `pnpm install` |
+| `pnpm gen` / `pnpm gen:check` | 由 `../design/` 生成 / 检查 `artifact.gen.css`、`tokens.gen.css`、`theme-tokens.gen.ts` 和 `assets/domo/`，需要并排检出 `design/` 并在那里运行过 `pnpm install` |
 | `pnpm gallery <Tenon.app 路径> <输出目录>` | 按需拍摄深浅色界面，生成单文件截图网页 |
 | `pnpm release` | 内测版分 pack 和 publish 两步，beta 和 stable 从 tag 晋级，见手动发版 |
 | `pnpm dist` | 构建并用 electron-builder 打包（`electron-builder.yml`） |
 
-改 `../design/tokens/` 或 `../design/domo/` 后运行 `pnpm gen`，把生成的 `tokens.gen.css`、`src/shared/theme-tokens.gen.ts` 和 `src/renderer/assets/domo/` 一起提交。
+改 `../design/artifact.css`、`../design/tokens/` 或 `../design/domo/` 后运行 `pnpm gen`，把生成的 `artifact.gen.css`、`tokens.gen.css`、`src/shared/theme-tokens.gen.ts` 和 `src/renderer/assets/domo/` 一起提交。
 
 ## 已知限制
 

@@ -11,7 +11,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { errorText } from "@/state/actions";
 import type { HostState } from "@/state/store";
-import { addTodo, lastTodoPlace, moveProblem, projectKey, todosOnline, useWorkbench, workbenchProjects, type TodoPlace } from "@/state/workbench";
+import { addTodo, lastTodoPlace, moveProblem, projectKey, workbenchOnline, useWorkbench, workbenchProjects, type TodoPlace } from "@/state/workbench";
 
 export const quadrants: TodoQuadrant[] = ["importantUrgent", "importantNotUrgent", "notImportantUrgent", "notImportantNotUrgent"];
 
@@ -122,7 +122,7 @@ export function TodoInput({ hosts }: { hosts: HostState[] }) {
           const group = current && host && workbenchProjects(hosts).get(projectKey(host.id, current));
           setChoice({ hostId, projectId: group?.find(item => item.hostId === hostId)?.project.id });
         }} />}
-      {host && !todosOnline(host) && <span className="text-meta text-fg-muted">{t("workbench.later")}</span>}
+      {host && !workbenchOnline(host) && <span className="text-meta text-fg-muted">{t("workbench.later")}</span>}
       {place && <ProjectPicker hosts={hosts} place={place} onChange={setChoice} />}
       <QuadrantPicker value={quadrant} onChange={setQuadrant} />
       <Button size="icon" variant="primary" className="ml-auto" aria-label={t("workbench.submit")} disabled={!text.trim() || !host}

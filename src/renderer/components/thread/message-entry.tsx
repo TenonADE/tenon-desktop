@@ -186,7 +186,7 @@ function MessageBody({ item, text, hostId, at, variant }: {
       )}
       {item.resourceReferences?.map(({ pluginId, kind, id, title, source }) => (
         <div key={JSON.stringify([pluginId, kind, source?.deviceId, id])} className={cn("flex min-w-0 rounded-md bg-card px-3 py-2 text-fg", card ? "max-w-full" : "tn-mine-width shadow-card")}>
-          {pluginId === "workbench" && hostId && (kind === "todo" || kind === "note" || kind === "artifact")
+          {pluginId === "workbench" && hostId && (kind === "todo" || kind === "artifact")
             ? <WorkbenchLink hostId={hostId} deviceId={source?.deviceId} name={source?.name} kind={kind} id={id} title={title} card={kind !== "artifact"} />
             : <span className="truncate text-meta">@{title}</span>}
         </div>

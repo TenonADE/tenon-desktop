@@ -1,7 +1,7 @@
 import type { ArtifactFileData, ReadArtifactFile } from "@tenonade/protocol";
 import { afterEach, expect, it, vi } from "vitest";
 import { connections, type Connection } from "../state/connections";
-import { loadArtifactFile, mountArtifact, unmountArtifact } from "./artifact-host";
+import { loadArtifactFile, readArtifactEntry, mountArtifact, unmountArtifact } from "./artifact-host";
 import { CHUNK } from "./attachments";
 import { RequestError } from "./client";
 
@@ -94,4 +94,19 @@ it("快照读取携带产物版本，文件指纹只用于续读，同版本跨�
   expect(request.mock.calls.map(([input]) => input)).toStrictEqual([command, { ...command, offset: 1, version: "v1" }, { ...command, artifactVersion: 3 }]);
   unmountArtifact(b);
   expect(request.mock.calls[0]![2]?.aborted).toBe(true);
+});
+
+it("只为已发布的 HTML 插入低优先级主题，保留文档模式、页面样式与原始缓存", async () => {
+  const file = mount();
+  const page = mountArtifact({ source: "artifact", hostId: "remote", artifactId: "a", artifactVersion: 1, entryPath,
+    css: "@layer tenon {body{color:red}}" });
+  ids.push(page.openId);
+  const html = '<!DOCTYPE html><html lang="en"><head><style>body{color:blue}</style></head>';
+  request.mockResolvedValueOnce({ ...chunk(html), mimeType: "text/html; charset=utf-8" })
+    .mockResolvedValueOnce(chunk(html)).mockResolvedValueOnce({ ...chunk(html), mimeType: "text/plain" });
+  const text = (asset: { body: Uint8Array } | null) => new TextDecoder().decode(asset?.body);
+  expect(text(await loadArtifactFile(page.openId, entryPath))).toBe(html.replace("<head>", "<head><style>@layer tenon {body{color:red}}</style>"));
+  expect(text(await readArtifactEntry(page.openId, entryPath))).toBe(html);
+  expect(text(await loadArtifactFile(file.openId, entryPath))).toBe(html);
+  expect(text(await loadArtifactFile(page.openId, "other.txt"))).toBe(html);
 });
