@@ -4,7 +4,7 @@ import { mostUrgent } from "@/lib/row-status";
 import { agentsIn, chatPlace, groupTasks, idsOf, sortTasks, taskTree, type SidebarTasks, type TaskNode } from "@/lib/sidebar-groups";
 import { chatActiveAt } from "@/state/subagents";
 import { useShownHosts } from "@/state/shell";
-import { agentBehind, isSuperAgent, needSource, reminderOf, selectNeed, useApp, useRowStatuses } from "@/state/store";
+import { agentBehind, domoLastUserMessageAt, isSuperAgent, needSource, reminderOf, selectNeed, useApp, useRowStatuses } from "@/state/store";
 
 /** 勾选显示的电脑上的任务。 */
 export function useShownOrder(): string[] {
@@ -52,17 +52,19 @@ export function useSidebarTasks() {
   const sessions = useSessions(order);
   const { folders } = useFolders(order, sessions);
   const agents = useApp(useShallow((state) => order.filter((id) => isSuperAgent(state, id))));
+  const sent = useApp(useShallow((state) => agents.map(id => domoLastUserMessageAt(state, id))));
   const dispatched = useApp(useShallow((state) => order.filter((id) => agentBehind(state, id))));
   const snoozed = useApp(useShallow((state) => order.filter((id) => reminderOf(state, id) === "later")));
   const needs = useApp(useShallow((state) => order.filter((id) => selectNeed(state, needSource(state, id)))));
   const times = useApp(useShallow((state) => order.map((id) => chatActiveAt(state, id))));
   return useMemo(() => {
     const at = new Map(order.map((id, index) => [id, times[index]!]));
+    const messages = new Map(agents.map((id, index) => [id, sent[index]]));
     return sortTasks(order, sessions, {
-      agents: agentsIn(order, sessions, (id) => agents.includes(id)),
+      agents: agentsIn(order, sessions, (id) => messages.has(id)), lastUserMessageAt: (id) => messages.get(id),
       dispatched: new Set(dispatched), folders, snoozed: new Set(snoozed), needs: new Set(needs), activeAt: (id) => at.get(id)!,
     });
-  }, [order, sessions, folders, agents, dispatched, snoozed, needs, times]);
+  }, [order, sessions, folders, agents, sent, dispatched, snoozed, needs, times]);
 }
 
 /** 收起时行尾显示的状态：里面最要紧的。看过的出错不算。 */

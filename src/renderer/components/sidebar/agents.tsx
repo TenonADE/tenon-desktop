@@ -130,7 +130,7 @@ function AgentItem({ node: { id }, topics = NONE, note }: { node: TaskNode; topi
     return !!slice?.session && !slice.session.readOnly && sessionOnline(state, id) && !!sessionHost(state, id)?.features.topics;
   });
   const selected = useApp((state) => selectedChat(state) === id);
-  const summary = useApp((state) => sessionHost(state, id)?.agentTexts[id]);
+  const summary = useApp((state) => sessionHost(state, id)?.activities?.[id]?.text);
   const avatar = useSessionAvatar(id);
   const key = `topics:${id}`;
   const open = useShell((state) => !!state.expanded[key]);

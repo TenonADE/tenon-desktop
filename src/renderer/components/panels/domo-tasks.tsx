@@ -35,7 +35,7 @@ const TONE: Partial<Record<NonNullable<PluginViewItem["tone"]>, string>> = {
 /** 行里文字的左缘：左边距 8、头像、间距 10。 */
 const TEXT_X = "calc(8px + var(--tn-size-avatar-medium) + 10px)";
 
-/** 等你决定的第一行写任务名，第二行写要决定什么；未开始的第二行写要求；其余的第二行写状态和摘要。 */
+/** “等你决定”保留任务名和待决定内容的全文。其他分组只预览要求或状态和摘要。 */
 function Row({ item, group, scope: { hostId, sessionId, view, actions } }: { item: PluginViewItem; group: Group; scope: Scope }) {
   const { link, place = {}, status, tone, detail, updatedAt } = item;
   const [where, computer, project, avatar, harness] = useApp(useShallow((state) => {
@@ -50,6 +50,7 @@ function Row({ item, group, scope: { hostId, sessionId, view, actions } }: { ite
   const text = needs ? detail !== undefined && localized(item.title) : detail !== undefined && localized(detail);
   const child = link?.type === "session" && link.sessionId !== sessionId ? link.sessionId : undefined;
   const own = actions.filter(({ id, fields }) => !fields.length && item.actions?.includes(id));
+  const hasAction = own.length > 0;
   return (
     <li className="group/item relative">
       <TaskActions id={child ?? ""} x={TEXT_X} organize top="18px">
@@ -59,12 +60,15 @@ function Row({ item, group, scope: { hostId, sessionId, view, actions } }: { ite
         >
           <ProjectMark project={project} image={avatar} harness={harness} size="var(--tn-size-avatar-medium)" />
           <span className="flex min-w-0 flex-1 flex-col gap-px">
-            <span className={cn("flex items-center group-data-actions/row:group-hover/row:pr-12 group-data-actions/row:group-has-focus-visible/row:pr-12 group-data-open/row:pr-12", own.length > 0 && "group-focus-within/item:pr-24 group-hover/item:pr-24")}>
-              <span title={title} className={cn("min-w-0 flex-1 truncate font-semibold", group === "finished" ? "text-fg-body" : "text-fg")}>{title}</span>
-              {updatedAt !== undefined && <time dateTime={new Date(updatedAt).toISOString()} className={cn(rowEnd, yieldToActions, own.length > 0 && "group-focus-within/item:hidden group-hover/item:hidden")}>{clock(updatedAt, now)}</time>}
+            <span className={cn("flex group-data-actions/row:group-hover/row:pr-12 group-data-actions/row:group-has-focus-visible/row:pr-12 group-data-open/row:pr-12",
+              needs ? "items-start" : "items-center", hasAction && (needs ? "min-h-button-sm pr-26" : "group-focus-within/item:pr-24 group-hover/item:pr-24"))}>
+              <span title={needs ? undefined : title} className={cn("min-w-0 flex-1 font-semibold", needs ? "wrap-anywhere whitespace-pre-wrap" : "truncate",
+                needs && detail === undefined ? "text-status-waiting" : group === "finished" ? "text-fg-body" : "text-fg")}>{title}</span>
+              {updatedAt !== undefined && <time dateTime={new Date(updatedAt).toISOString()} className={cn(rowEnd, yieldToActions,
+                hasAction && "group-focus-within/item:hidden group-hover/item:hidden", needs && hasAction && "absolute top-2 right-2")}>{clock(updatedAt, now)}</time>}
             </span>
             {(state || text) && (
-              <span className={cn("line-clamp-2 text-meta wrap-break-word", own.length > 0 && "pr-24", needs ? "text-status-waiting" : "text-fg-muted")}>
+              <span className={cn("text-meta", needs ? "wrap-anywhere whitespace-pre-wrap text-status-waiting" : "line-clamp-2 wrap-break-word text-fg-muted", !needs && hasAction && "pr-24")}>
                 {state && <span className={tone && TONE[tone]}>{state}</span>}{state && text && " · "}{text}
               </span>
             )}
@@ -78,9 +82,9 @@ function Row({ item, group, scope: { hostId, sessionId, view, actions } }: { ite
           </span>
         </button>
       </TaskActions>
-      {/* 第二行一直给按钮留位置，悬停时不会换行把这一行顶高。 */}
-      {own.length > 0 && (
-        <div className="absolute top-1/2 right-2 flex -translate-y-1/2 gap-1 opacity-0 group-focus-within/item:opacity-100 group-hover/item:opacity-100">
+      {/* 取消按钮占用任务名行的时间位置，待决定的正文始终能用整行。 */}
+      {hasAction && (
+        <div className={cn("absolute right-2 flex gap-1 opacity-0 group-focus-within/item:opacity-100 group-hover/item:opacity-100", needs ? "top-1.5" : "top-1/2 -translate-y-1/2")}>
           {own.map((action) => <ActionButton key={action.id} hostId={hostId} subject={title} target={{ ...view, itemId: item.id }} action={action} />)}
         </div>
       )}

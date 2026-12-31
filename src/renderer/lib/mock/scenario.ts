@@ -629,9 +629,9 @@ const listCommands = (d: MockDaemon, { sessionId, runtimeId, remote }: ListComma
         source: "plugin", name: `${manifest.id}:${name}`, text: `/${manifest.id}:${name}`, description, argumentHint, pluginId: manifest.id,
       }))),
     ...((runtimeId ? remote : session?.remote) || !assistant ? [] : [
-      ...(prefix === "/" ? [{
-        source: "runtime", name: "compact", text: "/compact", description: "Summarize the conversation to free up context", argumentHint: "[instructions]",
-      }, { source: "runtime", name: "review", text: "/review", description: "Review the current changes" }] satisfies InputCommand[] : []),
+      { source: "runtime", name: "compact", text: "/compact", description: "Summarize the conversation to free up context",
+        ...(prefix === "/" && { argumentHint: "[instructions]" }) },
+      { source: "runtime", name: "review", text: "/review", argumentHint: "[instructions]" },
       { source: "skill", name: "release-notes", text: prefix + "release-notes", description: "Write release notes from recent commits", argumentHint: "<version>" },
       { source: "skill", name: "tidy-docs", text: prefix + "tidy-docs", description: "Find and fix outdated project docs" },
     ] satisfies InputCommand[]),

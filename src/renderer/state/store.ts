@@ -10,6 +10,7 @@ import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { LOCAL_HOST, type HostInfo, type OpenFailure, type Route } from "../../shared/bridge";
 import type { ConnectionStatus } from "../lib/client";
+import { isIncoming, sentAt } from "../lib/group-timeline";
 import { belowBackground, deriveRowStatus, needOf, pendingBatch, rowFacts, waitsForUser, type RowStatus } from "../lib/row-status";
 import { superAgent } from "../lib/plugins";
 import { peerName, type RemotePlace } from "../lib/remote";
@@ -132,9 +133,7 @@ export interface HostState extends HostInfo {
   partners?: Partner[];
   /** 这台电脑的更新，见 peer-updates。 */
   updates: PeerUpdates;
-  /** Domo 的会话 ID → 那一行显示的短文字，来自活动摘要。 */
-  agentTexts: Record<string, string>;
-  /** 尚未订阅正文时，侧栏只使用当前电脑的活动摘要。 */
+  /** Domo 的排序和短文字，以及尚未订阅正文时的侧栏状态。 */
   activities?: Record<string, ActivitySummary>;
   catalog?: "cached" | "current";
   cachedAgents?: string[];
@@ -213,7 +212,7 @@ export function createHost({ id, name }: HostInfo): HostState {
   }
   return {
     id, name, ...readStored("device", id), connection: { status: "connecting" }, features: negotiatePeerFeatures(),
-    projects: [], runtimes: [], remoteRuntimes: [], peers: [], plugins: [], pluginViews: {}, agentTexts: {}, avatars: {},
+    projects: [], runtimes: [], remoteRuntimes: [], peers: [], plugins: [], pluginViews: {}, avatars: {},
     readSeq: readStored("read-seq", id), inputs, outbox,
     updates: readStored("updates", id),
   };
@@ -387,6 +386,16 @@ export function isSuperAgent(state: AppState, id: string): boolean {
   const session = state.sessions[id]?.session;
   const host = sessionHost(state, id);
   return !session?.topicOf && (!!superAgent(session?.plugins, host?.plugins ?? []) || !!host?.cachedAgents?.includes(id));
+}
+
+/** 旧 daemon 不报发言时间时，使用已加载的主对话消息。 */
+export function domoLastUserMessageAt(state: AppState, id: string) {
+  const at = sessionHost(state, id)?.activities?.[id]?.lastUserMessageAt;
+  const slice = state.sessions[id];
+  if (at !== undefined || !slice) return at;
+  const { session, items, pluginTurns, turnTimes } = slice;
+  const last = items.findLast(item => item.type === "userMessage" && !item.parentItemId && !isIncoming(session, items, pluginTurns, item));
+  return last?.type === "userMessage" ? sentAt(last, items, turnTimes) : undefined;
 }
 
 /** 换 Agent 时留在原对话的：Domo 和话题。普通对话会交接到新对话。 */

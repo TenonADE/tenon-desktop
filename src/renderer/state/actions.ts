@@ -171,7 +171,7 @@ function clearHostSessions(hostId: string, remove: boolean) {
   useApp.setState((state) => {
     const hosts = { ...state.hosts };
     if (remove) delete hosts[hostId];
-    else hosts[hostId] = { ...hosts[hostId]!, projects: [], activities: {}, catalog: undefined, agentTexts: {}, avatars: {}, cachedAgents: [] };
+    else hosts[hostId] = { ...hosts[hostId]!, projects: [], activities: {}, catalog: undefined, avatars: {}, cachedAgents: [] };
     const sessions = { ...state.sessions };
     const nextConfig = { ...state.nextConfig };
     const handoffs = { ...state.handoffs };
@@ -242,25 +242,19 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
     }),
     onSessionsDeleted: (sessionIds) => applyDeletedSessions(hostId, sessionIds),
     onActivity: (activity, notices) => {
-      const { sessionId, text, waitingCount } = activity;
+      const { sessionId, waitingCount } = activity;
       const state = useApp.getState();
       const slice = state.sessions[sessionId];
-      if (c.onDemand || c.relayTier === "ordinary") {
-        // 新会话的提示可能早于目录返回，先按主机保留，拿到目录、追平正文后再核对。
-        if (notices?.length && useShell.getState().notifications && !slice?.session?.archived) {
-          const fresh = notices.filter(n => n.seq > (slice?.cursor ?? 0));
-          if (fresh.length) connection.notices.set(sessionId, [...connection.notices.get(sessionId) ?? [], ...fresh]);
-        }
-        if (slice?.hostId !== hostId || !state.sessionOrder.includes(sessionId)) return;
-        updateHost(hostId, host => ({ activities: { ...host.activities, [sessionId]: activity } }));
-        connection.cache.schedule();
-        if (waitingCount || c.onDemand && (activity.status === "running" || connection.notices.has(sessionId))) follow(sessionId);
+      const onDemand = c.onDemand || c.relayTier === "ordinary";
+      // 新会话的提示可能早于目录返回，先按主机保留，拿到目录、追平正文后再核对。
+      if (onDemand && notices?.length && useShell.getState().notifications && !slice?.session?.archived) {
+        const fresh = notices.filter(n => n.seq > (slice?.cursor ?? 0));
+        if (fresh.length) connection.notices.set(sessionId, [...connection.notices.get(sessionId) ?? [], ...fresh]);
       }
-      // 每个会话的状态变化都会推送，只有 Domo 带文字。
-      const texts = useApp.getState().hosts[hostId]!.agentTexts;
-      if (texts[sessionId] === text) return;
-      const { [sessionId]: _, ...others } = texts;
-      updateHost(hostId, { agentTexts: text === undefined ? others : { ...others, [sessionId]: text } });
+      if (slice?.hostId !== hostId || !state.sessionOrder.includes(sessionId)) return;
+      updateHost(hostId, host => ({ activities: { ...host.activities, [sessionId]: activity } }));
+      connection.cache.schedule();
+      if (onDemand && (waitingCount || c.onDemand && (activity.status === "running" || connection.notices.has(sessionId)))) follow(sessionId);
     },
     onRoutes: isWsl(hostId) ? undefined : (routes) => void window.tenon!.saveRoutes(hostId, routes, c.route === "direct").then((moved) => {
       if (!moved || !active(c)) return;
@@ -354,7 +348,6 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
     if (saved.sessions.some(s => current[s.id])) return;
     updateHost(hostId, {
       catalog: "cached", activities: saved.activities, cachedAgents: host.plugins.length ? undefined : saved.agents,
-      agentTexts: Object.fromEntries(Object.values(saved.activities ?? {}).flatMap(a => a.text ? [[a.sessionId, a.text]] : [])),
       ...(!host.projectsLoaded && { projects: saved.projects }),
       ...(!host.runtimesLoaded && { runtimes: saved.runtimes }),
       ...(host.connection.status !== "open" && saved.ordinary && { relayTier: "ordinary" as const }),
@@ -660,11 +653,7 @@ async function loadSessions(c: ProtocolClient): Promise<void> {
   const listed = new Set(sessions.map(s => s.id));
   const removed = prior.sessionOrder.filter(id => prior.sessions[id]?.hostId === c.hostId && !listed.has(id));
   saveSessions(c.hostId, sessions, "list");
-  const summaries = c.onDemand || c.relayTier === "ordinary" ? Object.fromEntries(activities.map(a => [a.sessionId, a])) : undefined;
-  updateHost(c.hostId, {
-    catalog: "current", activities: summaries,
-    agentTexts: Object.fromEntries(activities.flatMap(({ sessionId, text }) => text === undefined ? [] : [[sessionId, text]])),
-  });
+  updateHost(c.hostId, { catalog: "current", activities: Object.fromEntries(activities.map(a => [a.sessionId, a])) });
   if (prior.hosts[c.hostId]?.catalog === "cached" && removed.length) {
     // 离线期间归档或删除的对话不能靠旧目录重新订阅。
     if (prior.selectedId && removed.includes(prior.selectedId)) selectSession(null);
@@ -2266,14 +2255,12 @@ function applyDeletedSessions(hostId: string, sessionIds: string[]): void {
     const host = state.hosts[hostId];
     let hosts = state.hosts;
     if (host) {
-      const agentTexts = { ...host.agentTexts };
       const activities = host.activities ? { ...host.activities } : undefined;
       const avatars = { ...host.avatars };
       const readSeq = { ...host.readSeq };
       const inputs = { ...host.inputs };
       const outbox = { ...host.outbox };
       for (const id of dropped) {
-        delete agentTexts[id];
         if (activities) delete activities[id];
         delete avatars[id];
         delete readSeq[id];
@@ -2281,7 +2268,7 @@ function applyDeletedSessions(hostId: string, sessionIds: string[]): void {
         delete inputs[`$topic:${id}`];
         delete outbox[id];
       }
-      hosts = { ...state.hosts, [hostId]: { ...host, agentTexts, ...(activities && { activities }), avatars, readSeq, inputs, outbox } };
+      hosts = { ...state.hosts, [hostId]: { ...host, ...(activities && { activities }), avatars, readSeq, inputs, outbox } };
     }
     const selectedDropped = !!state.selectedId && dropped.has(state.selectedId);
     const topicDropped = !!state.draft.topic && dropped.has(state.draft.topic.mainId);
