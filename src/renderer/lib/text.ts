@@ -21,7 +21,7 @@ export const mentionRanges = (text: string, names: string[]) =>
     title: match[1]!, start: match.index, end: match.index + match[0].length,
   })) : [];
 
-/** 已发送的对话引用没有位置。只定位唯一的完整标题，其他引用保留为独立入口。 */
+/** 已发送的引用只定位唯一的完整标题，其他引用保留为独立入口。 */
 export function sentMentionStarts(text: string, titles: string[], otherNames: string[]) {
   const names = [...titles, ...otherNames].filter(Boolean);
   const positions = new Map<string, number | undefined>();

@@ -254,12 +254,12 @@ describe("唤醒轮", () => {
 
   it("来源卡（交办首句与带 origin 的输入）都显示时间、附件、本机引用、远端引用和 data-reveal", () => {
     const parent = { ...session, id: "p", title: "并行跑基准" };
-    const refSession = { ...session, id: "r1", title: "性能基线" };
+    const refSession = { ...session, id: "r1", title: "性能基线已改名" };
     const startedAt = new Date(2026, 0, 1, 9, 5).getTime();
     const rich: UserMessageItem = {
       type: "userMessage", id: "u-rich", turnId: "t2", status: "completed", text: "对照附件检查回归",
       attachments: [{ id: "att-1", name: "report.txt", mimeType: "text/plain", size: 2048 }],
-      references: ["r1"],
+      references: ["r1"], referenceTitles: { r1: "性能基线" },
       remoteReferences: [{ peerId: PEER, sessionId: "remote-1", title: "远端基准" }],
     };
 
@@ -270,6 +270,7 @@ describe("唤醒轮", () => {
       expect(html).toContain('aria-label="附件"');
       expect(html).toContain("report.txt");
       expect(html).toContain("@性能基线");
+      expect(html).not.toContain("@性能基线已改名");
       expect(html).toContain("@远端基准 · MacBook");
       expect(html).toContain("对照附件检查回归");
       expect(html).not.toContain("bg-mine");

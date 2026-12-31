@@ -1,4 +1,5 @@
-import type { AgentMessageItem, UserMessageItem } from "@tenonade/protocol";
+import type { AgentMessageItem, ResourceReference, UserMessageItem } from "@tenonade/protocol";
+import { MentionLink } from "../mention-link";
 import { WorkbenchLink } from "../workbench-link";
 import { ArrowBendUpLeftIcon, GitBranchIcon, PuzzlePieceIcon } from "@/components/ui/icons.gen";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
@@ -70,47 +71,45 @@ function PlaceChange({ peerId, sessionId }: { peerId: string | null; sessionId: 
   return <WallNote icon={<><HostIcon hostId={hostId} className="size-icon" />{name && <LocalMark hostId={hostId} />}</>}>{name ? t("message.placeRemote", { name }) : t("message.placeLocal")}</WallNote>;
 }
 
-/** 只用选中时的标题定位，改名不影响历史消息。 */
-function useSessionMentions(item: UserMessageItem, text: string) {
+type SentMention = Mention & { deviceName?: string };
+
+/** 正文用选中时的标题定位。直接从工作台发起的条目独立于正文。 */
+function useMessageMentions(item: UserMessageItem, text: string) {
   return useMemo(() => {
-    if (!item.references && !item.remoteReferences) return [];
-    const targets: Mention[] = [
+    const cards: ResourceReference[] = [];
+    const targets: SentMention[] = [
       ...(item.references ?? []).map(id => ({ id, title: item.referenceTitles?.[id] ?? "" })),
       ...(item.remoteReferences ?? []).map(({ sessionId: id, peerId, title = "" }) => ({ id, peerId, title })),
     ];
+    for (const resource of item.resourceReferences ?? []) {
+      const { pluginId, kind, id, title, source, start } = resource;
+      if (pluginId === "workbench" && (kind === "todo" || kind === "note" || kind === "artifact") && !start && text.includes("@" + title)) {
+        targets.push({ id, title, resource: kind, deviceId: source?.deviceId, deviceName: source?.name });
+      } else cards.push(resource);
+    }
+    if (!targets.length) return { cards, refs: targets };
     const starts = sentMentionStarts(text, targets.map(m => m.title), [
       ...(item.partners ?? []).map(p => p.name),
-      ...(item.resourceReferences ?? []).map(r => r.title),
+      ...cards.map(r => r.title),
     ]);
-    return targets.map((target, i) => ({ ...target, start: starts[i] }))
-      .sort((a, b) => (a.start ?? text.length) - (b.start ?? text.length));
+    targets.forEach((target, i) => { target.start = starts[i]; });
+    targets.sort((a, b) => (a.start ?? text.length) - (b.start ?? text.length));
+    return { cards, refs: targets };
   }, [item, text]);
 }
 
-function SessionLink({ mention: { id, peerId, title, start }, hostId, inline = false, hidden = false }: {
-  mention: Mention; hostId?: string; inline?: boolean; hidden?: boolean;
+function MessageLink({ mention: { id, peerId, title, resource, deviceId, deviceName }, hostId, start, hidden }: {
+  mention: SentMention; hostId?: string; start?: number; hidden?: boolean;
 }) {
   const t = useT();
   const computer = useApp(state => peerId ? peerHostName(state, peerId) : hostId && state.hosts[hostId]?.name);
+  if (resource) return hostId
+    ? <WorkbenchLink hostId={hostId} deviceId={deviceId} name={deviceName} kind={resource} id={id} title={title} mention={{ start, hidden }} />
+    : <span>@{title}</span>;
   const label = "@" + (title || t("common.unnamedSession"));
   const name = peerId ? `${label} · ${computer}` : label;
   const hint = peerId && computer ? t("composer.remoteMention", { name: computer }) : computer;
-  const open = () => openPeerSession(id, hostId, peerId);
-  if (!inline) return (
-    <button type="button" title={hint} onClick={open} className="block max-w-full truncate rounded-sm bg-hover px-2 text-left text-meta text-link hover:underline">
-      {name}
-    </button>
-  );
-  // 普通行内元素可以跟着前后文字换行，长标题也不会把整段挤到下一行。
-  return <span data-reference={start} role="button" tabIndex={hidden ? -1 : 0} aria-hidden={hidden || undefined}
-    aria-label={name} title={hint} className="cursor-pointer rounded-sm box-decoration-clone text-link hover:bg-hover focus-visible:bg-hover"
-    onClick={() => { if (window.getSelection()?.isCollapsed !== false) open(); }}
-    onKeyDown={event => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        open();
-      }
-    }}>{label}</span>;
+  return <MentionLink label={label} name={name} hint={hint} start={start} hidden={hidden} open={() => openPeerSession(id, hostId, peerId)} />;
 }
 
 /** 来自其他对话的消息（话题首句、代回复、派出的任务首句、子 Agent 任务）。写明来源对话，可点击跳回。 */
@@ -152,30 +151,35 @@ export const ReturnToMessage = createContext<(id: string) => void>(() => {});
 
 function PartnerTag({ name }: { name: string }) {
   const t = useT();
-  return <span data-partner title={t("pages.settings.partners")} className="rounded-sm bg-hover box-decoration-clone px-1 text-link">@{name}</span>;
+  return <span data-partner={name} title={t("pages.settings.partners")} className="text-link">@{name}</span>;
 }
 
-function MessageText({ item, text, columns, hostId }: { item: UserMessageItem; text: string; columns: number; hostId?: string }) {
+function MessageText({ item, text, columns, hostId, refs }: {
+  item: UserMessageItem; text: string; columns: number; hostId?: string; refs: SentMention[];
+}) {
   const { id, partners } = item;
   const key = `${id}/text`;
   const [open, setOpen] = useExpanded(key);
   const returnToMessage = useContext(ReturnToMessage);
   const long = useMemo(() => lineCount(text, columns, true) > 16, [text, columns]);
   const folded = long && !open;
-  const refs = useSessionMentions(item, text);
   const [hidden, setHidden] = useState<number[]>([]);
+  const [visiblePartners, setVisiblePartners] = useState<string[]>([]);
   // 以实际折行位置为准，只为被裁掉的链接补入口。
   const measure = useCallback((node: HTMLSpanElement | null) => {
-    if (!node || !folded || !refs.length) return;
+    if (!node || !folded || (!refs.length && !partners)) return;
     const observer = new ResizeObserver(() => {
       const bottom = node.getBoundingClientRect().bottom;
       setHidden(Array.from(node.querySelectorAll<HTMLElement>("[data-reference]"))
         .filter(link => link.getBoundingClientRect().bottom > bottom)
         .map(link => Number(link.dataset.reference)));
+      if (partners) setVisiblePartners(Array.from(node.querySelectorAll<HTMLElement>("[data-partner]"))
+        .filter(tag => tag.getBoundingClientRect().bottom <= bottom)
+        .map(tag => tag.dataset.partner!));
     });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [folded, refs]);
+  }, [folded, refs, partners]);
   const partnerNames = partners?.map(({ name }) => name) ?? [];
   const plain = (value: string) => splitMentions(value, partnerNames)
     .map((part, at) => at % 2 ? <PartnerTag key={at} name={part} /> : part);
@@ -184,7 +188,7 @@ function MessageText({ item, text, columns, hostId }: { item: UserMessageItem; t
   for (const ref of refs) {
     const start = ref.start;
     if (start === undefined) continue;
-    body.push(plain(text.slice(offset, start)), <SessionLink key={start} mention={ref} hostId={hostId} inline hidden={folded && hidden.includes(start)} />);
+    body.push(plain(text.slice(offset, start)), <MessageLink key={start} mention={ref} hostId={hostId} start={start} hidden={folded && hidden.includes(start)} />);
     offset = start + ref.title.length + 1;
   }
   body.push(plain(text.slice(offset)));
@@ -198,12 +202,12 @@ function MessageText({ item, text, columns, hostId }: { item: UserMessageItem; t
             setOpen(!open);
             if (open) returnToMessage(id);
           }} />
-          {folded && partners?.map(partner => <PartnerTag key={partner.id} name={partner.name} />)}
+          {folded && partners?.filter(p => !visiblePartners.includes(p.name)).map(p => <PartnerTag key={p.id} name={p.name} />)}
         </span>
       )}
       {below.length > 0 && (
         <span className={cn("flex flex-wrap gap-1", text && "mt-1")}>
-          {below.map(ref => <SessionLink key={ref.peerId + "/" + ref.id} mention={ref} hostId={hostId} />)}
+          {below.map(ref => <MessageLink key={JSON.stringify([ref.resource, ref.deviceId, ref.peerId, ref.id])} mention={ref} hostId={hostId} />)}
         </span>
       )}
     </>
@@ -229,13 +233,14 @@ function MessageBody({ item, text, hostId, at, variant }: {
     observer.observe(node);
     return () => observer.disconnect();
   }, [card]);
-  const hasBody = !!(text || item.references?.length || item.remoteReferences?.length);
+  const { refs, cards } = useMessageMentions(item, text);
+  const hasBody = !!(text || refs.length);
   return (
     <div ref={measure} className={cn("flex flex-col gap-2 whitespace-normal", card ? "items-start" : "items-end")}>
       {!!item.attachments?.length && hostId && (
         <MessageAttachments hostId={hostId} attachments={item.attachments} align={card ? "start" : "end"} />
       )}
-      {item.resourceReferences?.map(({ pluginId, kind, id, title, source }) => (
+      {cards.map(({ pluginId, kind, id, title, source }) => (
         <div key={JSON.stringify([pluginId, kind, source?.deviceId, id])} className={cn("flex min-w-0 rounded-md bg-card px-3 py-2 text-fg", card ? "max-w-full" : "tn-mine-width shadow-card")}>
           {pluginId === "workbench" && hostId && (kind === "todo" || kind === "note" || kind === "artifact")
             ? <WorkbenchLink hostId={hostId} deviceId={source?.deviceId} name={source?.name} kind={kind} id={id} title={title} card={kind !== "artifact"} />
@@ -248,7 +253,7 @@ function MessageBody({ item, text, hostId, at, variant }: {
             "selectable break-words whitespace-pre-wrap",
             card ? "rounded-sm text-ui text-fg-subtle" : "rounded-lg rounded-br-sm bg-mine bg-linear-to-b from-mine-top to-mine px-3.5 py-2 text-fg shadow-mine",
           )}>
-            <MessageText item={item} text={text} columns={columns} hostId={hostId} />
+            <MessageText item={item} text={text} columns={columns} hostId={hostId} refs={refs} />
           </div>
         </div>
       )}

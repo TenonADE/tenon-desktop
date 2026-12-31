@@ -187,7 +187,22 @@ it("搜索命中预览以下的文字才展开，命中可见部分保留收起�
   expect(render({})).not.toContain("tn-clamp");
 });
 
-it("产物引用在气泡中显示可点击的胶囊", () => {
+it("正文里的产物、笔记和待办各显示一次，保留原始标题和复制内容", () => {
+  const text = "请 @编辑 对照 @首页、@需求 与 @验收，参考 @对话";
+  const html = render({
+    text, partners: [{ id: "p", name: "编辑" }], references: ["p"], referenceTitles: { p: "对话" },
+    resourceReferences: [
+      { pluginId: "workbench", kind: "note", id: "n", title: "需求" },
+      { pluginId: "workbench", kind: "todo", id: "t", title: "验收" },
+      { pluginId: "workbench", kind: "artifact", id: "a", title: "首页" },
+    ],
+  });
+  expect(html.replace(/<[^>]*>/g, "")).toBe(text);
+  expect(html.match(/data-reference=/g)).toHaveLength(4);
+  expect(copy).toBe(text);
+});
+
+it("正文外的工作台条目保留独立入口", () => {
   const html = render({ text: "请打开", resourceReferences: [{ pluginId: "workbench", kind: "artifact", id: "a", title: "首页" }] });
   expect(html).toMatch(/<button[^>]*>[^]*@首页<\/span><\/button>/);
 });
