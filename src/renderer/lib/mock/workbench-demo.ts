@@ -1,4 +1,4 @@
-import type { ArtifactDetail, TodoSummary, Turn, TodoCard } from "@tenonade/protocol";
+import type { ArtifactDetail, CanvasLayout, TodoSummary, Turn, TodoCard } from "@tenonade/protocol";
 import type { MockDaemon } from "./mock-daemon";
 
 export function demoArticle(url: string) {
@@ -25,6 +25,52 @@ const report = '<!doctype html><html lang="zh"><head><meta charset="utf-8"><titl
   '<tr><td>官网</td><td>16</td><td>457 k</td><td>31 k</td><td>91%</td><td>2 分钟</td><td>−4</td><td>32 分钟</td></tr></tbody></table>' +
   '<blockquote>按对话开始时间统计。输入量包含缓存。</blockquote><h2>下周计划</h2><ul><li>对比桌面和移动端的缓存用量。</li><li>为 <code>usage</code> 补上每周统计。</li></ul>' +
   '<label>项目 <select><option>所有项目</option><option>移动端</option></select></label> <input placeholder="备注"> <button>保存</button></body></html>';
+
+function connectionCanvas() {
+  const layout: CanvasLayout = { version: 1, pages: [
+    { title: "直连 · 连接质量", path: "direct.html", width: 800, height: 460, x: 0, y: 0 },
+    { title: "中继 · 自动切换", path: "relay.html", width: 800, height: 460, x: 0, y: 540 },
+    { title: "重连 · 诊断记录", path: "retry.html", width: 520, height: 1000, x: 880, y: 0 },
+    { title: "离线 · 手机端", path: "phone.html", width: 390, height: 844, x: 1480, y: 0 },
+  ] };
+  const style = `
+    body{max-width:52rem;padding:clamp(22px,4vw,40px)}
+    header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    header{margin-bottom:1.25rem}h1{margin:0 0 .4em}p,header{color:var(--tenon-muted)}
+    .tenon-tag{color:var(--state);border-color:currentColor}
+    .row{padding:1rem 0;border-bottom:1px solid var(--tenon-border)}
+    .plot{display:flex;gap:4px;align-items:end;height:90px;margin:1.5rem 0 .5rem}
+    i{flex:1;background:var(--state);border-radius:var(--tenon-radius)}
+    .tenon-card{margin:1.5rem 0}.tenon-card:last-child{margin-bottom:0}
+    .tenon-card .row{padding:0 0 .75rem}.row+.plot{height:72px;margin-top:1rem}
+    @media(min-width:760px){.diagnostics{display:grid;grid-template-columns:1fr 1fr;gap:2rem}.diagnostics h2{margin-top:0}}summary{cursor:pointer;font-weight:600}
+    button{width:100%;margin:1.5rem 0}time{font-family:var(--tenon-mono);color:var(--tenon-muted)}
+  `;
+  const screen = (state: string, label: string, content: string) => `<!doctype html><html lang="zh"><head>
+    <meta charset="utf-8"><link rel="stylesheet" href="status.css"><title>${label}</title></head>
+    <body style="--state:var(--tenon-${state})"><header>Mac mini　/　工作室<span class="tenon-tag">${label}</span></header>${content}</body></html>`;
+  const chart = (samples: number[]) => '<div class="plot">' + samples.map(value => `<i style="height:${value}%"></i>`).join("") + '</div>';
+  const stats = (latency: number, samples: number[]) => `
+    <section class="tenon-card"><div class="row"><strong>往返延迟</strong><b class="tenon-number">${latency} ms</b></div>
+    ${chart(samples)}<small>最近 30 分钟 · 每分钟采样一次</small></section>`;
+  const retry = `<button onclick="this.textContent='正在尝试连接…';this.disabled=true;setTimeout(()=>{this.textContent='电脑仍未上线 · 再试一次';this.disabled=false},1800)">重新连接</button>`;
+  return {
+    "canvas.json": JSON.stringify(layout), "status.css": style,
+    "direct.html": screen("success", "局域网直连", `<h1>连接稳定</h1>当前通过工作室 Wi-Fi 连接，连续在线 6 小时 12 分钟。
+      ${stats(8, [38,45,28,50,41,32,46,64,38,39,42,57,35,28,30,75,44,37,38,45,33,26,32,54,36,24,43,32,35,40])}`),
+    "relay.html": screen("chart-1", "完整中继", `<h1>已切换到中继</h1>离开工作室后，消息和文件将通过台北节点传输。
+      ${stats(64, [12,10,14,8,10,13,9,12,15,10,97,90,85,68,70,60,64,72,68,66,65,64,68,72,65,66,69,70,60,64])}`),
+    "retry.html": screen("warning", "正在重连", `<main class="diagnostics"><div><h1>连接中断</h1><p>工作室的网络没有响应。已尝试 3 次，下一次将在 30 秒后自动重试。</p>
+      <section class="tenon-card"><strong>最近 5 分钟</strong>${chart([76,68,80,77,96,58,80,70,44,25,4,4,4,4,4,4,4,4,4,4])}<small>最后一次收到回复 · 14:26:02</small></section>
+      </div><div><h2>连接记录</h2>${["局域网直连超时","尝试完整中继","中继未找到目标电脑","等待电脑重新上线"].map((line,i) =>
+        `<div class="row"><time>14:26:${[12,13,23,24][i]}</time>${line}</div>`).join("")}
+      ${retry}<details><summary>检查网络设置</summary><p>确认两台设备都能上网，并检查工作室电脑是否休眠。</p></details></div></main>`),
+    "phone.html": screen("error", "离线", `<h1>Mac mini 不在线</h1><p>你仍可以阅读手机上的历史消息。电脑上线后，对话会自动同步。</p>
+      <section class="tenon-card"><small>最后在线</small><div class="tenon-number">今天 14:26</div><p>工作室 Wi-Fi · 局域网直连</p></section>
+      <h2>排查连接</h2><ol><li>唤醒 Mac mini。</li><li>检查电脑是否连上网络。</li><li>打开 Tenon，查看连接状态。</li></ol>
+      ${retry}<details><summary>查看设备信息</summary><p>工作室 · Mac mini · macOS</p></details>`),
+  };
+}
 
 export function seedWorkbench(local: MockDaemon, macbook: MockDaemon) {
   const now = Date.now();
@@ -75,16 +121,21 @@ export function seedWorkbench(local: MockDaemon, macbook: MockDaemon) {
     const entry = i === 1 ? "canvas.json" : "index.html";
     const versions = Array.from({ length: i ? 1 : 3 }, (_, j) => {
       const version = j + 1;
-      const html = i === 0 ? report : i === 1 ? "{}" : '<meta charset="utf-8"><style>body{font:28px system-ui;margin:0;padding:7%;max-width:none;color-scheme:light dark;background:Canvas;color:CanvasText}main{height:56vh;display:flex;align-items:end;gap:3%}i{flex:1;background:Highlight;border-radius:1em 1em 0 0}</style><b>' +
+      const html = i === 0 ? report : '<meta charset="utf-8"><style>body{font:28px system-ui;margin:0;padding:7%;max-width:none;color-scheme:light dark;background:Canvas;color:CanvasText}main{height:56vh;display:flex;align-items:end;gap:3%}i{flex:1;background:Highlight;border-radius:1em 1em 0 0}</style><b>' +
         title + ' · v' + version + '</b><main>' + Array.from({ length: 7 }, (_day, k) =>
           '<i style="height:' + (20 + ((i + 3) * (k + version) * 13) % 80) + '%"></i>').join("") + '</main>';
-      const bytes = new TextEncoder().encode(html);
-      owner.artifactFiles.set([id, version, entry].join("/"), bytes);
-      return { version, entry, fileCount: 1, totalBytes: bytes.length, createdAt: now - (i * 10 + 3 - version) * 60_000 };
+      const files = Object.entries(i === 1 ? connectionCanvas() : { [entry]: html });
+      let totalBytes = 0;
+      for (const [path, content] of files) {
+        const bytes = new TextEncoder().encode(content);
+        owner.artifactFiles.set([id, version, path].join("/"), bytes);
+        totalBytes += bytes.length;
+      }
+      return { version, entry, fileCount: files.length, totalBytes, createdAt: now - (i * 10 + 3 - version) * 60_000 };
     });
     const latest = versions.at(-1)!;
     owner.setArtifact(id, { id, title, kind: i === 1 ? "canvas" : "html", entry, versions, sessions: [], latestVersion: versions.length,
-      fileCount: 1, totalBytes: latest.totalBytes, projectId: i === 4 ? "p-site" : "p-tenon", createdAt: versions[0]!.createdAt, updatedAt: latest.createdAt });
+      fileCount: latest.fileCount, totalBytes: latest.totalBytes, projectId: i === 4 ? "p-site" : "p-tenon", createdAt: versions[0]!.createdAt, updatedAt: latest.createdAt });
     if (i < 2) addCard(local, session.id, turn.id, owner.artifacts.get(id)!);
   });
   local.endTurn(session.id, turn.id, "completed");

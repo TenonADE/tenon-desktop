@@ -6,7 +6,7 @@ import { isAbsolute, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { HostRoutes } from "@tenonade/protocol";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, session, shell, type IpcMainInvokeEvent } from "electron";
-import { Channels, LOCAL_HOST, type BackgroundChange, type CacheRequest, type HostResult, type Route, type SessionNotification, type UpdateRequest } from "../shared/bridge";
+import { ARTIFACT_SCHEME, Channels, LOCAL_HOST, type BackgroundChange, type CacheRequest, type HostResult, type Route, type SessionNotification, type UpdateRequest } from "../shared/bridge";
 import { isLanguagePreference } from "../shared/i18n";
 import { themePreference } from "../shared/theme";
 import { parseVersion } from "../shared/version";
@@ -94,6 +94,13 @@ if (!app.requestSingleInstanceLock()) {
       window.setTitle(name);
       window.on("page-title-updated", (event) => event.preventDefault());
     }
+    // 沙箱内按键不会冒泡到查看器，只转发产物内的 Esc，不给页面注入脚本。
+    window.webContents.on("before-input-event", (_, input) => {
+      if (input.type === "keyDown" && input.key === "Escape" && !input.isComposing && !input.isAutoRepeat &&
+          window.webContents.focusedFrame?.url.startsWith(ARTIFACT_SCHEME + ":")) {
+        window.webContents.send(Channels.artifactEscape);
+      }
+    });
     window.webContents.on("render-process-gone", (_event, { reason, exitCode }) => {
       logs.dailyEvent("Renderer gone", { reason, exitCode });
     });

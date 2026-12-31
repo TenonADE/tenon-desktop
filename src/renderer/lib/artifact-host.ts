@@ -30,8 +30,12 @@ export function mountArtifact(artifact: Artifact) {
   cache.users++;
   if (key) snapshots.set(key, cache);
   mounts.set(openId, { ...artifact, key, cache });
-  const path = artifact.entryPath.split("/").map(encodeURIComponent).join("/");
-  return { openId, url: `${ARTIFACT_SCHEME}://local/${openId}/${path}` };
+  return { openId, url: artifactUrl(openId, artifact.entryPath) };
+}
+
+export function artifactUrl(openId: string, entryPath: string) {
+  const path = entryPath.split("/").map(encodeURIComponent).join("/");
+  return `${ARTIFACT_SCHEME}://local/${openId}/${path}`;
 }
 
 export function unmountArtifact(openId: string): void {
