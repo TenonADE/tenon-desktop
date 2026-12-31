@@ -376,7 +376,7 @@ describe("协议 v4", () => {
 
 describe("跨机能力协商", () => {
   it("基础中继即使声明 artifactFiles 也不发文件请求", async () => {
-    const daemon = new MockDaemon({ relayTier: "ordinary", features: { artifactFiles: true, artifacts: true } });
+    const daemon = new MockDaemon({ relayTier: "ordinary", features: { artifactFiles: true, unifiedWorkbench: true } });
     const { client } = await connect(daemon);
     await expect(client.request({ type: "ReadArtifactFile", sessionId: "s", source: "file", path: "index.html" }))
       .rejects.toMatchObject({ error: { code: "PeerUnsupported" } });
@@ -384,7 +384,7 @@ describe("跨机能力协商", () => {
     client.stop();
   });
 
-  it.each([{}, { relayTier: "ordinary" as const, features: { artifacts: true, artifactFiles: true, workbench: true, resourceAccess: true } }])("未协商或基础中继拦截工作台命令及引用 %o", async options => {
+  it.each([{}, { relayTier: "ordinary" as const, features: { unifiedWorkbench: true, artifactFiles: true, resourceAccess: true } }])("未协商或基础中继拦截工作台命令及引用 %o", async options => {
     const daemon = new MockDaemon(options);
     const { client } = await connect(daemon);
     const message: TopicMessage = { text: "@A", resourceReferences: [{ pluginId: "workbench", kind: "artifact", id: "a", title: "A" }] };
@@ -403,7 +403,7 @@ describe("跨机能力协商", () => {
     client.stop();
   });
 
-  it("对话电脑只有 resourceAccess 时只接收带 source 的引用", async () => {
+  it("对话电脑只有 resourceAccess 时不能发送工作台引用", async () => {
     const owner = new MockDaemon({ device: { type: "Device", id: "A", name: "书房" } });
     const daemon = new MockDaemon({ device: { type: "Device", id: "B", name: "客厅" }, features: { resourceAccess: true } });
     const { client } = await connect(daemon);
@@ -415,17 +415,12 @@ describe("跨机能力协商", () => {
     const source = { deviceId: "A", name: "书房" };
     daemon.resourcePeers.set("A", owner);
     const send = () => client.request({ type: "SendTurn", sessionId, text: "看看", resourceReferences: [{ ...ref, source }] });
-    await expect(send()).rejects.toMatchObject({ error: { code: "PluginUnavailable" } });
-    owner.setPlugin("workbench", { type: "PluginInfo", enabled: true, status: "running",
-      manifest: { id: "workbench", name: "Workbench", api: 1, entry: "index.js", version: "0.1.0", contributes: {} } });
-    await expect(send()).rejects.toMatchObject({ error: { code: "NotFound" } });
-    owner.setTodo("t", { id: "t", title: "T", status: "pending", sessions: [], createdAt: 1, updatedAt: 1 });
-    await expect(send()).resolves.toMatchObject({ type: "Turn", resourceReferences: [{ ...ref, source }] });
+    await expect(send()).rejects.toMatchObject({ error: { code: "PeerUnsupported" } });
     client.stop();
   });
 
-  it("待办和笔记引用独立协商 workbench，只有产物能力不能发", async () => {
-    for (const features of [{ artifacts: true }, { workbench: true }]) {
+  it("工作台引用只按 unifiedWorkbench 协商", async () => {
+    for (const features of [{ unifiedWorkbench: false }, { unifiedWorkbench: true }]) {
       const daemon = new MockDaemon({ features });
       const { client } = await connect(daemon);
       const sessionId = daemon.createSession("p", "rt").id;
@@ -433,7 +428,7 @@ describe("跨机能力协商", () => {
       const send = client.request({ type: "SendTurn", sessionId, text: "",
         resourceReferences: [{ pluginId: "workbench", kind: "todo", id: "t", title: "T", start: true }] });
       const result = await send.catch(error => error.error);
-      expect(result).toMatchObject(features.workbench ? { type: "Turn" } : { code: "PeerUnsupported" });
+      expect(result).toMatchObject(features.unifiedWorkbench ? { type: "Turn" } : { code: "PeerUnsupported" });
       client.stop();
     }
   });
@@ -446,7 +441,7 @@ describe("跨机能力协商", () => {
       sessionWorktree: false,
       peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false, plugins: false,
       remoteRun: false, agentApproval: false, sessionCollaboration: false, sessionImport: false,
-      attachments: false, artifactFiles: false, artifacts: false, workbench: false, resourceAccess: false, sessionImages: false, sessionManagement: false, readSync: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, projectSetup: false, assistSettings: false, inputSuggestions: false,
+      attachments: false, artifactFiles: false, unifiedWorkbench: false, resourceAccess: false, sessionImages: false, sessionManagement: false, readSync: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, projectSetup: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: false, logManagement: false, logExport: false, superAgentSettings: false,
@@ -489,7 +484,7 @@ describe("跨机能力协商", () => {
       sessionWorktree: false,
       peerBinding: true, remoteDelegation: true, delegationSync: false, remoteAttention: true, plugins: false,
       remoteRun: false, agentApproval: false, sessionCollaboration: false, sessionImport: false,
-      attachments: false, artifactFiles: false, artifacts: false, workbench: false, resourceAccess: false, sessionImages: false, sessionManagement: false, readSync: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, projectSetup: false, assistSettings: false, inputSuggestions: false,
+      attachments: false, artifactFiles: false, unifiedWorkbench: false, resourceAccess: false, sessionImages: false, sessionManagement: false, readSync: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, projectSetup: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: true, logManagement: true, logExport: false, superAgentSettings: false,

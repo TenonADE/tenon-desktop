@@ -1,5 +1,6 @@
 // 右侧边栏：插件和 HTML 运行标签共用开合、宽度和最大化。
-import { NotePencilIcon, ArrowLeftIcon, ArrowsInSimpleIcon, ArrowsOutSimpleIcon, CaretDownIcon, PlusIcon, SidebarSimpleIcon, XIcon } from "@/components/ui/icons.gen";
+import { artifactIcons } from "../workbench-link";
+import { ArrowLeftIcon, ArrowsInSimpleIcon, ArrowsOutSimpleIcon, CaretDownIcon, PlusIcon, SidebarSimpleIcon, XIcon } from "@/components/ui/icons.gen";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
@@ -62,7 +63,9 @@ function Tab({ place, tab, active, onClose }: { place: Place; tab: PanelTab; act
   const artifact = tab.pluginId === undefined;
   const badge = useViewBadge(place.hostId, artifact ? undefined : { pluginId: tab.pluginId, viewId: tab.viewId, ...panelContext(place, tab) }) ?? own;
   const panel = artifact ? undefined : panelOf(plugin, tab.viewId);
-  const title = artifact ? tab.title : tab.title || (panel ? localized(panel.title) : tab.viewId);
+  const summary = useApp(s => "artifactId" in tab ? s.hosts[tab.hostId]?.artifacts?.find(a => a.id === tab.artifactId) : undefined);
+  const Icon = artifactIcons["artifactId" in tab ? tab.kind ?? summary?.kind ?? "html" : "html"];
+  const title = artifact ? summary?.title ?? tab.title : tab.title || (panel ? localized(panel.title) : tab.viewId);
   const element = useRef<HTMLDivElement>(null);
   // 标题和角标会让标签变宽，变化后也要保证当前标签完整可见。
   useEffect(() => {
@@ -79,7 +82,7 @@ function Tab({ place, tab, active, onClose }: { place: Place; tab: PanelTab; act
         onAuxClick={(event) => { if (event.button === 1) onClose(title); }}
         className="flex h-full min-w-0 items-center gap-1.5 rounded-md pl-2 outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
-        {"noteId" in tab ? <NotePencilIcon className="size-icon shrink-0" /> : artifact && <PanelIcon name="play" className="size-icon shrink-0" />}
+        {"artifactId" in tab ? <Icon className="size-icon shrink-0" /> : artifact && <PanelIcon name="play" className="size-icon shrink-0" />}
         {panel && <PanelIcon name={panel.icon} className="size-icon shrink-0" />}
         <span className="truncate">{title}</span>
         {badge && <span className="shrink-0 rounded-full bg-hover px-1.5 text-meta text-fg-muted tabular-nums">{badge}</span>}

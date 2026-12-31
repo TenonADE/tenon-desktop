@@ -1,5 +1,5 @@
 // 右侧边栏的状态：每个任务各记住打开的标签和宽度，没有任务时按项目记。存在本机，重启后保留。
-import type { JsonValue, OpenPluginPanel, PluginArtifactFileLink, PluginFileLink, PluginInfo, PluginLink, PluginPanel, Session, UsageRecord } from "@tenonade/protocol";
+import type { ArtifactKind, JsonValue, OpenPluginPanel, PluginArtifactFileLink, PluginFileLink, PluginInfo, PluginLink, PluginPanel, Session, UsageRecord } from "@tenonade/protocol";
 import { useMemo } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -40,10 +40,9 @@ interface TabState {
 }
 
 export type PluginTab = TabState & { pluginId: string; viewId: string; entryPath?: never };
-type SnapshotTab = TabState & { hostId: string; artifactId: string; version?: number; title: string; entryPath?: never; pluginId?: never; viewId?: never };
+type SnapshotTab = TabState & { hostId: string; artifactId: string; kind?: ArtifactKind; version?: number; title: string; entryPath?: never; pluginId?: never; viewId?: never };
 export type ArtifactTab = TabState & { entryPath: string; title: string; pluginId?: never; viewId?: never };
-type NoteTab = TabState & { hostId: string; noteId: string; title: string; entryPath?: never; pluginId?: never; viewId?: never };
-export type PanelTab = PluginTab | ArtifactTab | SnapshotTab | NoteTab;
+export type PanelTab = PluginTab | ArtifactTab | SnapshotTab;
 
 interface PlaceState {
   open: boolean;
@@ -250,18 +249,11 @@ export function replyFileTarget(state: AppState, sessionId: string, file: Plugin
   return file;
 }
 
-/** 面板跟随对话，笔记和快照按各自所在电脑读取。 */
-export function openNotePanel(hostId: string, noteId: string, title: string) {
-  const place = currentPlace();
-  const existing = usePanels.getState().places[place.key]?.tabs.find(tab => "noteId" in tab && tab.hostId === hostId && tab.noteId === noteId);
-  showTab(place.key, existing ?? { id: crypto.randomUUID(), hostId, noteId, title });
-}
-
-export function openSnapshot(hostId: string, artifactId: string, title: string, version?: number) {
+export function openSnapshot(hostId: string, artifactId: string, title: string, version?: number, kind?: ArtifactKind) {
   const place = currentPlace();
   updatePlace(place.key, ({ tabs }) => {
     const tab = tabs.find(t => "artifactId" in t && t.hostId === hostId && t.artifactId === artifactId);
-    const next = { id: tab?.id ?? crypto.randomUUID(), hostId, artifactId, version, title };
+    const next = { id: tab?.id ?? crypto.randomUUID(), hostId, artifactId, version, title, kind: kind ?? (tab && "artifactId" in tab ? tab.kind : undefined) };
     return { open: true, active: next.id, tabs: tab ? tabs.map(t => t === tab ? next : t) : [...tabs, next] };
   });
   usePanels.setState({ panelFirst: true });

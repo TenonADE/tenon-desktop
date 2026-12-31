@@ -1,7 +1,7 @@
 // 每台电脑独立维护连接、目录和用户设置。会话用 daemon 分配的 UUID 平铺，归属保存在 SessionSlice.hostId。
 import { negotiatePeerFeatures } from "@tenonade/protocol";
 import type {
-  ArtifactSummary, NoteSummary, NoteDetail, TodoSummary, ActivitySummary,
+  ArtifactSummary, TodoSummary, ActivitySummary,
   AnswerDevice, AssistSettings, InstructionSettings, DelegatedFrom, Delegation, DisplayIcon, Group, LanStatus, ManagedRemoteProject, Partner, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
   RemoteTarget, Runtime, Session, SessionConfig, SessionItem, SessionWorktreeOptions, TrustedClient, UpdateGroup, Welcome,
 } from "@tenonade/protocol";
@@ -39,7 +39,7 @@ export const uploads = create<Record<string, Upload>>(() => ({}));
 
 const storageKey = (name: string, hostId: string) => "tenon:" + name + ":" + hostId;
 
-function readStored<T>(name: string, hostId: string): Record<string, T> {
+export function readStored<T>(name: string, hostId: string): Record<string, T> {
   try {
     return JSON.parse(localStorage.getItem(storageKey(name, hostId)) ?? "{}") as Record<string, T>;
   } catch {
@@ -103,13 +103,10 @@ export interface HostState extends HostInfo {
   remoteRuntimes: RemoteRuntime[];
   plugins: PluginInfo[];
   deviceId?: string;
-  notes?: NoteSummary[];
-  noteStatus?: "loading" | "ready" | "failed";
-  noteUpdates?: Map<string, NoteSummary | undefined>;
-  noteDetails?: Map<string, NoteDetail>;
   todos?: TodoSummary[];
   todoStatus?: "loading" | "ready" | "failed";
   todoUpdates?: Map<string, TodoSummary | undefined>;
+  artifactUpdates?: Map<string, ArtifactSummary | undefined>;
   artifacts?: ArtifactSummary[];
   artifactStatus?: "loading" | "ready" | "failed";
   removedArtifacts?: Set<string>;
@@ -184,7 +181,6 @@ export interface AppState {
   focusInput: number;
   /** superAgent 是当前总管的设置，侧栏照常显示。plugin: 后面是电脑 ID、插件 ID 和整页的视图 ID。 */
   todoSelection?: { hostId: string; todoId: string };
-  noteSelection?: { hostId: string; noteId: string };
   artifactSelection?: { hostId: string; artifactId: string; version?: number };
   page?: "workbench" | "plugins" | "settings" | "superAgent" | `plugin:${string}/${string}/${string}`;
 }
@@ -203,10 +199,22 @@ export const isFullPage = ({ page }: Pick<AppState, "page">) => page !== undefin
 
 /** 没连上时用上次的名称和图标。 */
 export function createHost({ id, name }: HostInfo): HostState {
+  const inputs = readStored<Input>("inputs", id);
+  const outbox = readStored<Outbox>("outbox", id);
+  // 旧笔记没有对应产物。只去掉引用，保留原文、其他入口和待确认请求的 ID。
+  const keep = (m: { resource?: string }) => m.resource !== "note";
+  for (const input of Object.values(inputs)) input.mentions = input.mentions.filter(keep);
+  for (const box of Object.values(outbox)) for (const item of box.items) {
+    item.mentions = item.mentions.filter(keep);
+    if (!item.sent?.resourceReferences) continue;
+    const [first, ...rest] = item.sent.resourceReferences.filter(r => r.pluginId !== "workbench" || r.kind !== "note");
+    if (first) item.sent.resourceReferences = [first, ...rest];
+    else delete item.sent.resourceReferences;
+  }
   return {
     id, name, ...readStored("device", id), connection: { status: "connecting" }, features: negotiatePeerFeatures(),
     projects: [], runtimes: [], remoteRuntimes: [], peers: [], plugins: [], pluginViews: {}, agentTexts: {}, avatars: {},
-    readSeq: readStored("read-seq", id), inputs: readStored("inputs", id), outbox: readStored("outbox", id),
+    readSeq: readStored("read-seq", id), inputs, outbox,
     updates: readStored("updates", id),
   };
 }

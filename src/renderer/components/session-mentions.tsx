@@ -17,9 +17,8 @@ import { ago, dayText, hourMinute } from "@/lib/ago";
 import { cn } from "@/lib/cn";
 import { mentionRanges } from "@/lib/text";
 import { refreshReferences } from "@/state/actions";
-import { artifactsEnabled, loadArtifacts } from "@/state/artifacts";
 import { WorkbenchLink, resourceIcons } from "./workbench-link";
-import { todosOnline } from "@/state/workbench";
+import { workbenchOnline } from "@/state/workbench";
 import { inputHost, setInput, type Input, type Mention } from "@/state/outbox";
 import { useShownHosts } from "@/state/shell";
 import { agentBehind, belongsTo, capitalize, composerHost, dispatchedBy, dispatcherOf, hostPeerId, managedEntries, managedName, peerHostId, titleOf, useApp, type AppState, type HostState } from "@/state/store";
@@ -28,7 +27,7 @@ import { joinList, useT } from "@/i18n";
 export function mentionHosts(state: AppState, hostId: string, shown: string[]) {
   return shown.flatMap(id => {
     const h = state.hosts[id];
-    return h?.deviceId && (todosOnline(h) || artifactsEnabled(h)) ? [h] : [];
+    return h?.deviceId && workbenchOnline(h) ? [h] : [];
   }).sort((a, b) => Number(b.id === hostId) - Number(a.id === hostId));
 }
 
@@ -170,10 +169,6 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   const [missed, setMissed] = useState<string>();
   const kind = lookup?.key === key ? lookup.kind : undefined;
   const query = lookup?.query.trim() ?? "";
-  useEffect(() => {
-    if (kind !== "mention") return;
-    for (const host of sources) if (artifactsEnabled(host) && !host.artifactStatus) void loadArtifacts(host.id);
-  }, [kind, sources]);
   const sessions = useApp(useShallow((state) => kind === "mention" && sessionCollaboration ? mentionable(state.sessionOrder.flatMap((id) => {
     const session = state.sessions[id]?.session;
     return session && state.sessions[id]?.hostId === composerHost(state).id && id !== state.selectedId && !mentions.some((m) => !m.resource && m.id === id) ? [session] : [];
@@ -285,7 +280,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
     const state = useApp.getState();
     const resources = (host: HostState, resource: keyof typeof resourceIcons, items: { id: string; title: string; updatedAt: number; latestVersion?: number }[] = []): Option[] => {
       if (mentions.filter(m => m.resource).length >= 20) return [];
-      const label = t(resource === "artifact" ? "artifacts.title" : resource === "note" ? "notes.title" : "workbench.todos");
+      const label = t(resource === "artifact" ? "artifacts.title" : "workbench.todos");
       const group = host.id === hostId ? label : label + " · " + host.name;
       const Icon = resourceIcons[resource];
       return items.filter(a => (a.title.toLowerCase().includes(needle) || group.toLowerCase().includes(needle)) &&
@@ -329,9 +324,8 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
       })),
       ...local.map((s) => task(s, t("composer.mentionTasks"))),
       ...sources.flatMap(host => [
-        ...resources(host, "todo", todosOnline(host) ? host.todos : []),
-        ...resources(host, "note", todosOnline(host) ? host.notes : []),
-        ...resources(host, "artifact", artifactsEnabled(host) ? host.artifacts : []),
+        ...resources(host, "todo", host.todos),
+        ...resources(host, "artifact", host.artifacts),
       ]),
       ...remote.flatMap(({ host, list }) => list.map((s) => task(s, t("composer.mentionRemote", { name: host.name }), hostPeerId(state, host.id)))),
       ...files.map((path): Option => {
@@ -351,8 +345,8 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   // 按候选本身记住选中的是哪一个，列表刷新后不会换成别的。
   const kept = options.findIndex((option) => option.key === chosen);
   const current = kept < 0 ? best : kept;
-  const waiting = kind === "command" ? loading : searching || sources.some(h => h.todoStatus === "loading" || h.noteStatus === "loading" ||
-    (artifactsEnabled(h) && (!h.artifactStatus || h.artifactStatus === "loading"))) || (remoteProjects && computers === undefined);
+  const waiting = kind === "command" ? loading : searching || sources.some(h => h.todoStatus === "loading" ||
+    !h.artifactStatus || h.artifactStatus === "loading") || (remoteProjects && computers === undefined);
   const none = kind === "mention" && !!query && !waiting && options.length === 0;
   if (none && missed !== query) setMissed(query);
   const stillMissed = kind === "mention" && !!missed && query.startsWith(missed);

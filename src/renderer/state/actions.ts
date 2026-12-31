@@ -1,6 +1,5 @@
 // 界面动作：通过协议客户端发命令，把事件流接进 store。
-import { applyNoteUpdate, applyTodoUpdate, deviceHost, deviceName, restoreWorkbench, syncWorkbench, todosOnline } from "./workbench";
-import { applyArtifactUpdate, artifactsEnabled } from "./artifacts";
+import { applyArtifactUpdate, applyTodoUpdate, deviceHost, deviceName, restoreWorkbench, syncWorkbench, workbenchOnline } from "./workbench";
 import { prependHistory } from "./session-reducer";
 import { decodeCommand } from "@tenonade/protocol";
 import { create } from "zustand";
@@ -34,7 +33,7 @@ import {
 } from "./outbox";
 import { lastAssistant, lastConfig, lastModel, rememberChoice } from "./last-choice";
 import { setRoleDraft } from "./role-drafts";
-import { dropPanelSessions, openNotePanel } from "./panels";
+import { dropPanelSessions, openSnapshot } from "./panels";
 import { dropUsageSessions } from "./usage";
 import { clientFor, connections, viewKey, type Connection, type ViewRef } from "./connections";
 import { attachmentError, canAttach, clearAttachments, resumeUploads } from "./attachments";
@@ -218,7 +217,6 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
     },
     onPartners: (partners) => updateHost(hostId, { partners }),
     onPeer: (peer) => updateHost(hostId, (host) => ({ peers: putPeer(host.peers, peer) })),
-    onNote: update => applyNoteUpdate(hostId, update),
     onTodo: update => applyTodoUpdate(hostId, update),
     onArtifact: update => applyArtifactUpdate(hostId, update),
     onPlugins: (update) => {
@@ -226,9 +224,10 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
         const plugins = applyPlugins(host.plugins, update);
         const pluginsLoaded = update.type === "PluginList" || host.pluginsLoaded;
         return { plugins, cachedAgents: undefined, pluginsLoaded,
-          ...(pluginsLoaded && !todosOnline({ ...host, plugins, pluginsLoaded }) && { todos: undefined, notes: undefined, noteDetails: undefined,
-            todoStatus: undefined, todoUpdates: undefined, noteStatus: undefined, noteUpdates: undefined }),
-          ...(!artifactsEnabled({ ...host, plugins }) && { artifacts: undefined, artifactStatus: undefined, removedArtifacts: undefined }) };
+          ...(pluginsLoaded && !workbenchOnline({ ...host, plugins, pluginsLoaded }) && {
+            todos: undefined, todoStatus: undefined, todoUpdates: undefined,
+            artifacts: undefined, artifactStatus: undefined, artifactUpdates: undefined, removedArtifacts: undefined,
+          }) };
       });
       syncWorkbench(hostId);
       // 重连时订阅可能比插件目录先就绪。
@@ -290,11 +289,11 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
       // 断线保留只读摘要。撤销配对或切到没有插件的连接时清空。
       updateHost(hostId, {
         route: c.route, daemon: status === "open" ? c.daemon : undefined,
-        artifactStatus: undefined, todoStatus: undefined, todoUpdates: undefined, noteStatus: undefined, noteUpdates: undefined,
+        artifactStatus: undefined, todoStatus: undefined, todoUpdates: undefined, artifactUpdates: undefined,
         ...(!switched && { connection: { status, detail, revoked: c.revoked, failed: c.failed, failure: c.failure } }),
         ...(status === "open" && { pluginsLoaded: false, features: c.features, relayTier: c.relayTier, ...(ordinary && { remoteRuntimes: [] }) }),
         ...((c.revoked || status === "open" && (ordinary || !c.features.plugins)) &&
-          { artifacts: undefined, removedArtifacts: undefined, todos: undefined, notes: undefined, noteDetails: undefined, plugins: [] }),
+          { artifacts: undefined, removedArtifacts: undefined, todos: undefined, plugins: [] }),
       });
       if (status !== "open") {
         connection.notices.clear();
@@ -1466,7 +1465,7 @@ export function newDraft(options: { hostId?: string; projectId?: string | null; 
   useApp.setState({ focusInput: state.focusInput + 1 });
 }
 
-export function workbenchDraft(hostId: string, projectId: string | null, resource: "todo" | "note", item: { id: string; title: string }, text = "", ownerId = hostId) {
+export function workbenchDraft(hostId: string, projectId: string | null, resource: "todo" | "artifact", item: { id: string; title: string }, text = "", ownerId = hostId) {
   const { id, title } = item;
   const deviceId = useApp.getState().hosts[ownerId]!.deviceId;
   const key = "$workbench:" + JSON.stringify([deviceId, resource, id]);
@@ -1476,7 +1475,7 @@ export function workbenchDraft(hostId: string, projectId: string | null, resourc
   setInput(key, { text: message, mentions: [{ resource, deviceId, id, title, card: true },
     ...(before?.mentions.filter(m => !m.card && !(m.resource === resource && m.id === id && m.deviceId === deviceId)) ?? [])] });
   flushInputs();
-  if (resource === "note") openNotePanel(ownerId, id, title);
+  if (resource === "artifact") openSnapshot(ownerId, id, title);
 }
 
 export async function refreshReferences() {
@@ -1754,9 +1753,9 @@ async function createTask(key: string, item: Queued): Promise<void> {
     // 先打开建好的再清草稿，浏览记录里不会多出一次首页。
     if (now.draft === draft && !now.selectedId && !now.page) {
       selectSession(session.id);
-      const note = item.mentions.find(m => m.card && m.resource === "note");
-      const owner = note?.deviceId ? deviceHost(now.hosts, note.deviceId) : now.hosts[c.hostId];
-      if (note && owner) openNotePanel(owner.id, note.id, note.title);
+      const artifact = item.mentions.find(m => m.card && m.resource === "artifact");
+      const owner = artifact?.deviceId ? deviceHost(now.hosts, artifact.deviceId) : now.hosts[c.hostId];
+      if (artifact && owner) openSnapshot(owner.id, artifact.id, artifact.title);
     }
     if (now.draft === draft && topic) leaveTopic();
     else if (now.draft === draft && draft.workbenchKey) useApp.setState({ draft: defaultDraft(now.hosts[c.hostId]!) });
@@ -1824,15 +1823,14 @@ export function referenceProblem(state: AppState, key: string, input: Input) {
     if (!m.resource) continue;
     const name = oneComputer(state) ? t("update.local") : host.name;
     if (host.connection.status !== "open") return t("workbench.connect", { name });
+    if (!host.features.unifiedWorkbench) return t("workbench.upgrade", { name });
     if (m.deviceId && m.deviceId !== host.deviceId) {
       if (host.relayTier === "ordinary") return t("workbench.direct", { name });
       if (!host.features.resourceAccess) return t("workbench.upgrade", { name });
       continue;
     }
-    if (!(m.resource === "artifact" ? host.features.artifacts : host.features.workbench)) return t("workbench.upgrade", { name });
-    if (!(m.resource === "artifact" ? artifactsEnabled(host) : todosOnline(host))) return t("workbench.enable", { name });
+    if (!workbenchOnline(host)) return t("workbench.enable", { name });
     const deleted = m.resource === "todo" ? host.todoStatus === "ready" && !host.todos?.some(row => row.id === m.id)
-      : m.resource === "note" ? host.noteStatus === "ready" && !host.notes?.some(row => row.id === m.id)
       : host.removedArtifacts?.has(m.id) || (host.artifactStatus === "ready" && !host.artifacts?.some(row => row.id === m.id));
     if (deleted) return t("workbench.gone", { title: m.title });
   }
@@ -1981,7 +1979,7 @@ function pump(id: string): void {
     const sent = item.sent;
     if (!sent || inFlight.has(item.id) || ordinary && (sent.attachments || sent.resourceReferences)) continue;
     const features = sessionHost(state, id)!.features;
-    if (sent.resourceReferences?.some(ref => !(ref.source ? features.resourceAccess : ref.kind === "artifact" ? features.artifacts : features.workbench))) continue;
+    if (sent.resourceReferences?.some(ref => ref.pluginId === "workbench" && (!features.unifiedWorkbench || !!ref.source && !features.resourceAccess))) continue;
     void deliver(id, item, sent);
   }
   if (box.paused || isBusy(slice) || box.items.some(item => item.sent)) return;

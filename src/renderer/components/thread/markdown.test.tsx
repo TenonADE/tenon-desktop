@@ -20,14 +20,16 @@ it("中英文之间、英文、代码和分段不受影响", () => {
   expect(html("第一行\n第二行", "whitespace-pre-line")).toContain("第一行\n第二行");
 });
 
-it("外部笔记只允许网页链接，不生成原始 HTML、文件链接或外网图片请求", () => {
+it("外部笔记只允许网页链接，图片交给预览组件，不执行原始 HTML 或文件链接", () => {
   const text = [
     '<img src="https://bad.example/raw" onerror="bad()">',
     '![外图](https://bad.example/image) ![相对](//bad.example/pic) ![内嵌](data:image/png;base64,AA)',
     '[网页](https://example.com) [文件](file:///tmp/readme) [脚本](javascript:alert) [对话](tenon://session/s)',
   ].join("\n\n");
-  const result = renderToStaticMarkup(<Markdown id="n" text={text} note={{ hostId: "local", noteId: "n" }} />);
+  const result = renderToStaticMarkup(<Markdown id="n" text={text} note="local" />);
   expect(result).toContain('href="https://example.com"');
-  expect(result.match(/href=/g)).toHaveLength(1);
-  expect(result).not.toMatch(/<img|src=|onerror=|bad\.example/);
+  expect(result).toContain('href="https://bad.example/image"');
+  expect(result.match(/href=/g)).toHaveLength(2);
+  expect(result).toContain("tn-reply-image");
+  expect(result).not.toMatch(/<img|src=|onerror=|bad\.example\/raw/);
 });

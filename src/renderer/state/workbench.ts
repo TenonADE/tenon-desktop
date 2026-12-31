@@ -1,12 +1,12 @@
-import type { NoteSavedItem, TodoCompletedItem, TodosCreatedItem, CreateTodo, NoteSummary, NoteUpdated, Project, SaveNote, WorkbenchProject, TodoQuadrant, TodoSummary, TodoUpdated, UpdateTodo } from "@tenonade/protocol";
+import type { TodoCompletedItem, TodosCreatedItem, CreateTodo, ArtifactSummary, ArtifactUpdated, Project, SaveNote, WorkbenchProject, TodoQuadrant, TodoSummary, TodoUpdated, UpdateTodo } from "@tenonade/protocol";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { t } from "../i18n";
 import { pluginEnabled } from "../lib/plugins";
 import { folderOf, repositoryFolder } from "../lib/sidebar-groups";
-import { clientFor } from "./connections";
+import { clientFor, connections } from "./connections";
 import { useShownHosts } from "./shell";
-import { LOCAL_HOST, updateHost, useApp, type AppState, type HostState } from "./store";
+import { LOCAL_HOST, readStored, updateHost, useApp, type AppState, type HostState } from "./store";
 
 export function deviceHost(hosts: AppState["hosts"], deviceId: string) {
   return Object.values(hosts).find(host => host.deviceId === deviceId);
@@ -21,12 +21,11 @@ export function workbenchEnabled(host: HostState) {
     host.plugins.some(p => p.manifest.id === "workbench" && p.builtin && pluginEnabled(p) && p.status !== "failed");
 }
 
-export function todosOnline(host?: HostState) {
-  return host?.connection.status === "open" && !!host.pluginsLoaded && host.features.workbench && workbenchEnabled(host);
+export function workbenchOnline(host?: HostState): host is HostState {
+  return host?.connection.status === "open" && !!host.pluginsLoaded && host.features.unifiedWorkbench && workbenchEnabled(host);
 }
 
 export interface TodoPlace { hostId: string; projectId?: string }
-export interface NotePlace { hostId: string; project?: WorkbenchProject }
 export interface TodoLink { todoId: string; text: string }
 export interface QueuedItem {
   hostId: string;
@@ -34,14 +33,29 @@ export interface QueuedItem {
   createdAt: number;
   command: CreateTodo | SaveNote;
   link?: TodoLink;
-  preview?: Pick<NoteSummary, "title" | "summary" | "site">;
+}
+
+export interface NoteEdit {
+  title: string;
+  markdown: string;
+  original: { title: string; markdown: string };
+  expectedVersion: number;
+}
+
+export interface NewNote {
+  place: TodoPlace;
+  text: string;
+  pasted?: string;
+  link?: TodoLink;
 }
 
 interface LocalWorkbench {
+  edits?: Record<string, NoteEdit>;
+  newNote?: NewNote;
   undone?: Record<string, string[]>;
   view: "list" | "quadrants";
   last?: TodoPlace;
-  lastNote?: NotePlace;
+  lastNote?: TodoPlace;
   projectHosts: Record<string, string>;
   enabled: string[];
   queue: QueuedItem[];
@@ -52,7 +66,24 @@ const storageKey = () => useApp.getState().mock ? "tenon:mock-workbench" : "teno
 
 export function restoreWorkbench() {
   const saved = localStorage.getItem(storageKey());
-  useWorkbench.setState(saved ? JSON.parse(saved) : useWorkbench.getInitialState(), true);
+  if (!saved) return useWorkbench.setState(useWorkbench.getInitialState(), true);
+  const state: LocalWorkbench = JSON.parse(saved);
+  // alpha.23 的网页预览只有临时 ID，恢复时只能用队列里实际存下的正文或网址。
+  let changed = false;
+  state.queue = state.queue.filter(item => {
+    const command = item.command;
+    if (command.type !== "SaveNote" || !("noteId" in command)) return true;
+    changed = true;
+    const { noteId, projects, url } = command as SaveNote & { noteId: string; projects?: WorkbenchProject[] };
+    const markdown = command.markdown || url;
+    if (!markdown) return false;
+    const device = readStored("device", item.hostId);
+    const projectId = projects?.find(p => p.deviceId === device.deviceId)?.projectId;
+    item.command = { type: "SaveNote", artifactId: noteId, markdown, url, projectId };
+    return true;
+  });
+  if (changed) localStorage.setItem(storageKey(), JSON.stringify(state));
+  useWorkbench.setState(state, true);
 }
 
 // 落盘成功后才能清空输入框。待发送内容独立于连接，移除电脑也保留。
@@ -62,22 +93,35 @@ function save(change: Partial<LocalWorkbench>) {
   useWorkbench.setState(next, true);
 }
 
+export const setNewNote = (newNote?: NewNote) => save({ newNote });
+
+export function setNoteEdit(key: string, draft?: NoteEdit) {
+  const edits = { ...useWorkbench.getState().edits };
+  if (draft && (draft.title !== draft.original.title || draft.markdown !== draft.original.markdown)) edits[key] = draft;
+  else delete edits[key];
+  save({ edits });
+}
+
+export function artifactChatPlace(hostId: string, artifact: ArtifactSummary, filter?: TodoPlace): TodoPlace {
+  return filter ?? { hostId, projectId: artifact.projectId };
+}
+
 export const setTodoView = (view: LocalWorkbench["view"]) => save({ view });
 
 export function canAddTodo(host: HostState, enabled: string[]) {
   if (host.connection.revoked || host.relayTier === "ordinary") return false;
-  if (host.connection.status === "open" && (!host.features.plugins || !host.features.workbench)) return false;
-  return host.connection.status === "open" && host.pluginsLoaded ? todosOnline(host) : enabled.includes(host.id);
+  if (host.connection.status === "open" && (!host.features.plugins || !host.features.unifiedWorkbench)) return false;
+  return host.connection.status === "open" && host.pluginsLoaded ? workbenchOnline(host) : enabled.includes(host.id);
 }
 
 export function useWorkbenchHosts() {
   const shown = useShownHosts();
-  const { enabled, queue } = useWorkbench();
+  const { enabled, queue } = useWorkbench(useShallow(s => ({ enabled: s.enabled, queue: s.queue })));
   return useApp(useShallow(({ hosts }) => [
     ...shown.filter(id => {
       const host = hosts[id];
       if (!host) return false;
-      return (host.features.artifacts && workbenchEnabled(host)) || canAddTodo(host, enabled) || queue.some(q => q.hostId === id);
+      return workbenchEnabled(host) || canAddTodo(host, enabled) || queue.some(q => q.hostId === id);
     }),
     ...new Set(queue.filter(q => !hosts[q.hostId]).map(q => q.hostId)),
   ]));
@@ -113,13 +157,11 @@ function defaultHost(hosts: HostState[], last?: { hostId: string }) {
   return hosts.find(h => h.id === last?.hostId) ?? hosts.find(h => h.id === LOCAL_HOST) ?? hosts[0];
 }
 
-export function lastNotePlace(hosts: HostState[]): NotePlace {
+export function lastNotePlace(hosts: HostState[]): TodoPlace {
   const { lastNote } = useWorkbench.getState();
   const host = defaultHost(hosts, lastNote)!;
-  if (lastNote?.hostId !== host.id) return { hostId: host.id };
-  const project = lastNote.project;
-  const owner = project && deviceHost(useApp.getState().hosts, project.deviceId);
-  return owner?.projectsLoaded && !owner.projects.some(p => p.id === project?.projectId) ? { hostId: host.id } : lastNote;
+  if (lastNote?.hostId === host.id && (!host.projectsLoaded || host.projects.some(p => p.id === lastNote.projectId))) return lastNote;
+  return { hostId: host.id };
 }
 
 export function lastTodoPlace(hosts: HostState[]): TodoPlace | undefined {
@@ -149,28 +191,12 @@ export function addTodo(place: TodoPlace, text: string, quadrant?: TodoQuadrant)
   void deliver(command.todoId);
 }
 
-export function addNote(place: NotePlace, content: Pick<SaveNote, "markdown" | "url" | "draftId">, link?: TodoLink, preview?: QueuedItem["preview"]) {
+export function addNote(place: TodoPlace, content: Pick<SaveNote, "markdown" | "url" | "title">, link?: TodoLink) {
   const host = useApp.getState().hosts[place.hostId]!;
-  const command: SaveNote = { type: "SaveNote", noteId: crypto.randomUUID(), ...content, projects: place.project ? [place.project] : [] };
-  const item = { hostId: host.id, name: host.name, createdAt: Date.now(), command, link, preview };
-  save({ lastNote: place, queue: [...useWorkbench.getState().queue, item] });
-  void deliver(command.noteId);
-}
-
-export function noteSource(note: NoteSummary) {
-  return note.site || (note.url && URL.canParse(note.url) ? new URL(note.url).hostname : undefined);
-}
-
-export function noteChatPlace(hostId: string, note: NoteSummary, state: AppState, filter?: TodoPlace): TodoPlace {
-  if (filter) return filter;
-  for (const ref of note.sessions.toSorted((a, b) => b.usedAt - a.usedAt)) {
-    const host = deviceHost(state.hosts, ref.deviceId);
-    const chat = state.sessions[ref.sessionId];
-    const projectId = chat?.session?.projectId;
-    if (host && chat?.hostId === host.id && projectId && host.projects.some(p => p.id === projectId) &&
-        note.projects.some(p => p.deviceId === ref.deviceId && p.projectId === projectId)) return { hostId: host.id, projectId };
-  }
-  return { hostId };
+  const command: SaveNote = { type: "SaveNote", artifactId: crypto.randomUUID(), ...content, projectId: place.projectId };
+  const item = { hostId: host.id, name: host.name, createdAt: Date.now(), command, link };
+  save({ newNote: undefined, lastNote: place, queue: [...useWorkbench.getState().queue, item] });
+  void deliver(command.artifactId);
 }
 
 export function recentTodoChat(todo: TodoSummary) {
@@ -178,14 +204,10 @@ export function recentTodoChat(todo: TodoSummary) {
 }
 
 export function openTodo(hostId: string, todoId: string) {
-  useApp.setState({ page: "workbench", artifactSelection: undefined, noteSelection: undefined, todoSelection: { hostId, todoId } });
+  useApp.setState({ page: "workbench", artifactSelection: undefined, todoSelection: { hostId, todoId } });
 }
 
-export function openNote(hostId: string, noteId: string) {
-  useApp.setState({ page: "workbench", todoSelection: undefined, artifactSelection: undefined, noteSelection: { hostId, noteId } });
-}
-
-export const queuedId = ({ command }: QueuedItem) => command.type === "CreateTodo" ? command.todoId : command.noteId;
+export const queuedId = ({ command }: QueuedItem) => command.type === "CreateTodo" ? command.todoId : command.artifactId;
 
 // null 表示正在送达，失败保留原因供重试。重启后只恢复队列。
 export const useDeliveries = create<Record<string, string | null>>(() => ({}));
@@ -210,8 +232,8 @@ export function todoParts(text: string) {
   });
 }
 
-export function noteLinkPatch(todo: TodoSummary, text: string, note: Pick<NoteSummary, "id" | "title">) {
-  const patch: Omit<UpdateTodo, "type" | "todoId"> = { noteId: note.id };
+export function artifactLinkPatch(todo: TodoSummary, text: string, note: Pick<ArtifactSummary, "id" | "title">) {
+  const patch: Omit<UpdateTodo, "type" | "todoId"> = { artifactId: note.id };
   // 只替换完整链接，避免把 /a 从另一条 /abc 中删掉。
   function remove(value: string) {
     return todoParts(value).map(({ part, link }) => link === text ? part.slice(text.length) : part).join("");
@@ -228,18 +250,18 @@ export function noteLinkPatch(todo: TodoSummary, text: string, note: Pick<NoteSu
 
 export async function deliver(id: string) {
   const item = useWorkbench.getState().queue.find(q => queuedId(q) === id);
-  if (!item || !todosOnline(useApp.getState().hosts[item.hostId])) return;
+  if (!item || !workbenchOnline(useApp.getState().hosts[item.hostId])) return;
   if (useDeliveries.getState()[id] === null) return;
   useDeliveries.setState({ [id]: null });
   try {
     const { command, link, hostId } = item;
     const result = await clientFor(hostId).request(command);
-    if (link && result.type === "NoteResult") {
+    if (link && result.type === "ArtifactPublished") {
       // 只改仍含原链接的最新待办。重连重试时，已关联的待办不再写一次。
       const todo = useApp.getState().hosts[hostId]?.todos?.find(candidate => candidate.id === link.todoId);
       if (!todo) throw new Error(t("notes.linkChanged"));
-      if (todo.note?.id !== id) {
-        const patch = noteLinkPatch(todo, link.text, result.note);
+      if (todo.artifact?.id !== id) {
+        const patch = artifactLinkPatch(todo, link.text, result.artifact);
         if (patch.title === undefined && patch.description === undefined) throw new Error(t("notes.linkChanged"));
         await updateTodo(hostId, todo.id, patch);
       }
@@ -254,10 +276,10 @@ export function syncWorkbench(hostId: string) {
   const host = useApp.getState().hosts[hostId]!;
   if (!host.pluginsLoaded) return;
   const { enabled, queue } = useWorkbench.getState();
-  const on = todosOnline(host);
+  const on = workbenchOnline(host);
   if (on !== enabled.includes(hostId)) save({ enabled: on ? [...enabled, hostId] : enabled.filter(id => id !== hostId) });
   if (!on || host.todoStatus) return;
-  void loadNotes(hostId);
+  void loadArtifacts(hostId);
   void loadTodos(hostId);
   for (const item of queue) if (item.hostId === hostId && !item.link) void deliver(queuedId(item));
 }
@@ -280,9 +302,60 @@ async function paged<T extends { id: string }>(updates: Map<string, T | undefine
   return [...items.values()];
 }
 
+export function artifactNote(host: HostState | undefined, id: string) {
+  if (host?.connection.status !== "open") return t("panels.offline");
+  if (host.relayTier === "ordinary") return t("panels.artifactRelay");
+  if (!host.features.unifiedWorkbench || !host.features.artifactFiles) return t("workbench.upgrade", { name: host.name });
+  if (!workbenchEnabled(host)) return t("panels.disabled", { name: t("workbench.title") });
+  if (host.removedArtifacts?.has(id)) return t("artifacts.deleted");
+}
+
+export function applyArtifactUpdate(hostId: string, { artifactId, artifact }: ArtifactUpdated) {
+  updateHost(hostId, host => {
+    if (!workbenchOnline(host)) return {};
+    host.artifactUpdates?.set(artifactId, artifact);
+    const removedArtifacts = new Set(host.removedArtifacts);
+    const artifacts = (host.artifacts ?? []).filter(a => a.id !== artifactId);
+    if (artifact) {
+      removedArtifacts.delete(artifactId);
+      artifacts.push(artifact);
+    } else removedArtifacts.add(artifactId);
+    return { artifacts, removedArtifacts };
+  });
+}
+
+export async function loadArtifacts(hostId: string) {
+  const host = useApp.getState().hosts[hostId];
+  if (!workbenchOnline(host) || host.artifactStatus === "loading") return;
+  const client = clientFor(hostId);
+  const updates = new Map<string, ArtifactSummary | undefined>();
+  const current = () => useApp.getState().hosts[hostId]?.artifactUpdates === updates;
+  updateHost(hostId, { artifactStatus: "loading", artifactUpdates: updates });
+  try {
+    const artifacts = await paged(updates, current, async cursor => {
+      const page = await client.request({ type: "ListArtifacts", cursor });
+      return { items: page.artifacts, nextCursor: page.nextCursor };
+    });
+    if (!artifacts || !current()) return;
+    updateHost(hostId, state => {
+      const removedArtifacts = new Set(state.removedArtifacts);
+      for (const item of artifacts) removedArtifacts.delete(item.id);
+      return { artifacts, removedArtifacts, artifactStatus: "ready", artifactUpdates: undefined };
+    });
+  } catch {
+    if (current()) updateHost(hostId, { artifactStatus: "failed", artifactUpdates: undefined });
+  }
+}
+
+export async function deleteArtifact(hostId: string, artifactId: string) {
+  const client = clientFor(hostId);
+  await client.request({ type: "DeleteArtifact", artifactId });
+  if (connections.get(hostId)?.client === client) applyArtifactUpdate(hostId, { type: "ArtifactUpdated", artifactId });
+}
+
 export async function loadTodos(hostId: string) {
   const host = useApp.getState().hosts[hostId];
-  if (!todosOnline(host) || host?.todoStatus === "loading") return;
+  if (!workbenchOnline(host) || host?.todoStatus === "loading") return;
   const client = clientFor(hostId);
   const updates = new Map<string, TodoSummary | undefined>();
   const current = () => useApp.getState().hosts[hostId]?.todoUpdates === updates;
@@ -300,46 +373,9 @@ export async function loadTodos(hostId: string) {
   }
 }
 
-export async function loadNotes(hostId: string) {
-  const host = useApp.getState().hosts[hostId];
-  if (!todosOnline(host) || host?.noteStatus === "loading") return;
-  const client = clientFor(hostId);
-  const updates = new Map<string, NoteSummary | undefined>();
-  const current = () => useApp.getState().hosts[hostId]?.noteUpdates === updates;
-  updateHost(hostId, { noteStatus: "loading", noteUpdates: updates });
-  try {
-    const notes = await paged(updates, current, async cursor => {
-      const page = await client.request({ type: "ListNotes", cursor });
-      return { items: page.notes, nextCursor: page.nextCursor };
-    });
-    if (!notes || !current()) return;
-    updateHost(hostId, state => {
-      const noteDetails = new Map(state.noteDetails);
-      for (const [id, detail] of noteDetails) {
-        if (!notes.some(n => n.id === id && n.updatedAt === detail.updatedAt)) noteDetails.delete(id);
-      }
-      return { notes, noteDetails, noteStatus: "ready", noteUpdates: undefined };
-    });
-  } catch {
-    if (current()) updateHost(hostId, { noteStatus: "failed", noteUpdates: undefined });
-  }
-}
-
-export function applyNoteUpdate(hostId: string, { noteId, note }: NoteUpdated) {
-  updateHost(hostId, host => {
-    if (!todosOnline(host)) return {};
-    host.noteUpdates?.set(noteId, note);
-    const notes = (host.notes ?? []).filter(item => item.id !== noteId);
-    if (note) notes.push(note);
-    const noteDetails = new Map(host.noteDetails);
-    if (noteDetails.get(noteId)?.updatedAt !== note?.updatedAt) noteDetails.delete(noteId);
-    return { notes, noteDetails };
-  });
-}
-
 export function applyTodoUpdate(hostId: string, { todoId, todo }: TodoUpdated) {
   updateHost(hostId, host => {
-    if (!todosOnline(host)) return {};
+    if (!workbenchOnline(host)) return {};
     host.todoUpdates?.set(todoId, todo);
     const todos = (host.todos ?? []).filter(item => item.id !== todoId);
     if (todo) todos.push(todo);
@@ -352,7 +388,7 @@ export function updateTodo(hostId: string, todoId: string, patch: Omit<UpdateTod
 }
 
 export function moveProblem(from: HostState, to: HostState) {
-  if (!todosOnline(from) || !todosOnline(to)) return t("workbench.moveOffline");
+  if (!workbenchOnline(from) || !workbenchOnline(to)) return t("workbench.moveOffline");
   const old = [from, to].find(host => !host.features.resourceAccess || !host.deviceId);
   if (old) return t("workbench.upgrade", { name: old.name });
 }
@@ -368,17 +404,17 @@ export async function changeTodoProject(hostId: string, todoId: string, place: T
   const client = clientFor(hostId);
   const { todo } = await client.request({ type: "GetTodo", todoId });
   if (todo.id !== todoId) throw new Error(t("workbench.moveConflict"));
-  const noteDevice = todo.note?.deviceId ?? from.deviceId;
+  const artifactDevice = todo.artifact?.deviceId ?? from.deviceId;
   const moved = { ...todo, projectId: place.projectId,
-    note: todo.note && { ...todo.note, deviceId: noteDevice === to.deviceId ? undefined : noteDevice } };
+    artifact: todo.artifact && { ...todo.artifact, deviceId: artifactDevice === to.deviceId ? undefined : artifactDevice } };
   const { todo: saved } = await clientFor(to.id).request({ type: "ImportTodo", todo: moved });
   // 按 ID 去重时返回的是目标已有的内容。两边有一边改过，就不能删除原条目。
   const current = useApp.getState().hosts[hostId]?.todos?.find(row => row.id === todoId);
   if (current?.updatedAt !== todo.updatedAt || saved.id !== todoId || saved.projectId !== moved.projectId ||
       saved.updatedAt !== todo.updatedAt || saved.createdAt !== todo.createdAt || saved.status !== todo.status ||
       saved.title !== todo.title || saved.description !== todo.description || saved.dueDate !== todo.dueDate ||
-      saved.completedAt !== todo.completedAt || saved.quadrant !== todo.quadrant || saved.note?.id !== todo.note?.id ||
-      saved.note?.deviceId !== moved.note?.deviceId || saved.sessions.length !== todo.sessions.length ||
+      saved.completedAt !== todo.completedAt || saved.quadrant !== todo.quadrant || saved.artifact?.id !== todo.artifact?.id ||
+      saved.artifact?.deviceId !== moved.artifact?.deviceId || saved.sessions.length !== todo.sessions.length ||
       saved.sessions.some((s, i) => s.deviceId !== todo.sessions[i]!.deviceId || s.sessionId !== todo.sessions[i]!.sessionId ||
         s.title !== todo.sessions[i]!.title || s.usedAt !== todo.sessions[i]!.usedAt)) {
     throw new Error(t("workbench.moveConflict"));
@@ -392,7 +428,7 @@ export async function changeTodoProject(hostId: string, todoId: string, place: T
   if (project) save({ projectHosts: { ...useWorkbench.getState().projectHosts, [projectKey(to.id, project)]: to.id } });
 }
 
-export type WorkbenchResult = TodosCreatedItem | TodoCompletedItem | NoteSavedItem;
+export type WorkbenchResult = TodosCreatedItem | TodoCompletedItem;
 
 export function resultHost(state: AppState, hostId: string, item: WorkbenchResult) {
   const deviceId = item.type === "todoCompleted" && item.todo.deviceId;
@@ -404,14 +440,7 @@ export const resultKey = (hostId: string, sessionId: string, item: WorkbenchResu
 
 /** 回放时只把本机确认撤销过的标为已撤销。其他变动按当前摘要展示。 */
 export function resultRows(host: HostState | undefined, item: WorkbenchResult, undone: string[] = [], turnEnd?: number) {
-  const ready = !!host && !!todosOnline(host) && (item.type === "noteSaved" ? host.noteStatus : host.todoStatus) === "ready";
-  if (item.type === "noteSaved") {
-    const note = ready ? host.notes?.find(n => n.id === item.noteId) : undefined;
-    const status = undone.includes(item.noteId) ? "undone" : !ready ? undefined : !note ? "deleted"
-      : note.updatedAt !== note.createdAt || note.title !== item.title ? "changed" : undefined;
-    return [{ id: item.noteId, title: note?.title ?? item.title, note, projects: note?.projects ?? item.projects,
-      quadrant: undefined, status, canUndo: ready && !status, canOpen: ready && !!note }] as const;
-  }
+  const ready = !!host && !!workbenchOnline(host) && host.todoStatus === "ready";
   return (item.type === "todosCreated" ? item.todos : [item.todo]).map(card => {
     const id = card.todoId;
     const todo = ready ? host.todos?.find(candidate => candidate.id === id) : undefined;
@@ -431,7 +460,7 @@ export function resultRows(host: HostState | undefined, item: WorkbenchResult, u
       if (todo.updatedAt !== todo.createdAt || todo.title !== card.title || todo.projectId !== card.project?.projectId ||
           todo.quadrant !== card.quadrant) return "changed";
     })();
-    return { id, title: todo?.title ?? card.title, note: undefined,
+    return { id, title: todo?.title ?? card.title,
       projects: project ? [{ name: project.name, deviceId: project.deviceId, projectId: project.id }]
         : card.project && (!todo || todo.projectId === card.project.projectId) ? [card.project] : [],
       quadrant: todo ? todo.quadrant : card.quadrant, status, canUndo: ready && !status, canOpen: ready && !!todo } as const;
@@ -449,7 +478,7 @@ export async function undoResult(sessionId: string, item: WorkbenchResult) {
     // 上一条请求期间可能收到别处的修改。逐条核对，失败后可只重试余下的。
     if (!rows().some(row => row.id === id && row.canUndo)) continue;
     if (item.type === "todoCompleted") await updateTodo(hostId, id, { status: item.previousStatus });
-    else await clientFor(hostId).request(item.type === "noteSaved" ? { type: "DeleteNote", noteId: id } : { type: "DeleteTodo", todoId: id });
+    else await clientFor(hostId).request({ type: "DeleteTodo", todoId: id });
     const { undone } = useWorkbench.getState();
     save({ undone: { ...undone, [key]: [...undone?.[key] ?? [], id] } });
   }

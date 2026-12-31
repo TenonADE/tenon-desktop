@@ -44,7 +44,7 @@ function useFeatures(): { common: Feature[]; tools: Feature[] } {
       { key: "notifications", icon: BellIcon, on: notifications, save: async (on) => useShell.setState({ notifications: on }) },
     ],
     tools: (Object.keys(TOOLS) as Tool[]).flatMap((key) => {
-      if (key === "workbench" && !features.artifacts && !features.workbench) return [];
+      if (key === "workbench" && !features.unifiedWorkbench) return [];
       const plugin = find(key);
       return plugin ? [{ key, icon: TOOLS[key], on: pluginEnabled(plugin), save: (on: boolean) => setPluginEnabled(LOCAL_HOST, key, on) }] : [];
     }),

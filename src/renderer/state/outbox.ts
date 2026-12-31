@@ -16,7 +16,7 @@ export interface Mention {
   partner?: true;
   /** 工作台条目所在的电脑，旧草稿省略时与输入框同机。 */
   deviceId?: string;
-  resource?: "todo" | "note" | "artifact";
+  resource?: "todo" | "artifact";
   /** 从工作台打开的卡片独立于正文，只有待办卡片会启动任务。 */
   card?: true;
 }
@@ -67,7 +67,7 @@ export const startsTodo = (m: Mention) => m.card && m.resource === "todo";
 
 export function hasInput({ text, mentions, attachments }: Input) {
   if (text.trim()) return true;
-  if (mentions.some(m => m.card && m.resource === "note")) return false;
+  if (mentions.some(m => m.card && m.resource === "artifact")) return false;
   return !!attachments?.length || mentions.some(startsTodo);
 }
 

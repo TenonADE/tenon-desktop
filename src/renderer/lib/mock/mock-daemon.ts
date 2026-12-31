@@ -1,6 +1,6 @@
 // 渲染层内的模拟 daemon：按协议收发 NDJSON 行，实现握手、请求、带 cursor 的事件流、
 // Credit 背压和快照。界面开发（TENON_MOCK=1）和协议客户端测试都用它。
-import { demoArticle, notePhoto, noteSummary } from "./workbench-demo";
+import { demoArticle } from "./workbench-demo";
 import { sameFolder } from "../sidebar-groups";
 import {
   applyItemDelta,
@@ -11,7 +11,7 @@ import {
   sessionConfigError,
   unattendedDecision,
   type ArtifactDetail, type ResourceReference,
-  type TodoSummary, type NoteSummary, type NoteDetail, type NotePreview,
+  type TodoSummary, type NotePreview,
   type ActivitySummary,
   type AnswerQuestion,
   type SkipQuestion,
@@ -149,8 +149,7 @@ function artifactSummary(detail: ArtifactDetail) {
 }
 
 interface Connection {
-  workbench?: boolean;
-  artifacts?: boolean;
+  unifiedWorkbench?: boolean;
   handlers: TransportHandlers;
   streams: Map<string, Stream>;
   open: boolean;
@@ -272,8 +271,6 @@ export class MockDaemon {
   private trustedClients: TrustedClient[] = [{
     clientId: "demo-client", name: "Demo tablet", publicKey: "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc", pairedAt: Date.now(),
   }];
-  readonly notes = new Map<string, NoteDetail>();
-  private readonly drafts = new Map<string, NoteDetail>();
   readonly resourcePeers = new Map<string, MockDaemon>();
   readonly todos = new Map<string, TodoSummary>();
   readonly artifacts = new Map<string, ArtifactDetail>();
@@ -526,39 +523,48 @@ export class MockDaemon {
     return runtime;
   }
 
-  setNote(noteId: string, detail?: NoteDetail) {
-    if (detail) this.notes.set(noteId, detail);
-    else this.notes.delete(noteId);
-    const note = detail && noteSummary(detail);
-    for (const connection of this.connections) {
-      if (connection.workbench) this.deliver(connection, { type: "NoteUpdated", noteId, note });
-    }
-    for (const todo of this.todos.values()) {
-      if (todo.note?.id === noteId && !todo.note.deviceId && todo.note.title !== note?.title) {
-        this.setTodo(todo.id, { ...todo, note: note && { id: noteId, title: note.title } });
-      }
-    }
+  publishNote(id: string, input: { title?: string; markdown: string; url?: string; projectId?: string | null }, at = Date.now()) {
+    const old = this.artifacts.get(id);
+    const version = (old?.latestVersion ?? 0) + 1;
+    const entry = "note.md";
+    const bytes = new TextEncoder().encode(input.markdown);
+    const info = { version, entry, totalBytes: bytes.length, fileCount: 1, createdAt: at };
+    this.artifactFiles.set([id, version, entry].join("/"), bytes);
+    const artifact: ArtifactDetail = {
+      id, kind: "note", title: input.title ?? old?.title ?? input.markdown.trim().split("\n")[0]!.slice(0, 200),
+      summary: input.markdown.replace(/^#+\s*|\*\*/gm, "").replace(/\s+/g, " ").slice(0, 180), url: input.url ?? old?.url, sessions: old?.sessions ?? [],
+      projectId: input.projectId === undefined ? old?.projectId : input.projectId ?? undefined,
+      entry, fileCount: 1, totalBytes: bytes.length, latestVersion: version, versions: [...old?.versions ?? [], info],
+      createdAt: old?.createdAt ?? at, updatedAt: at,
+    };
+    this.setArtifact(id, artifact);
+    return artifact;
   }
 
-  private linkedNote(id: string): Pick<NoteSummary, "id" | "title"> {
-    const note = this.notes.get(id);
-    if (!note) throw commandError("NotFound", "笔记不存在");
-    return { id, title: note.title };
+  private linkedArtifact(id: string) {
+    const item = this.artifacts.get(id);
+    if (!item) throw commandError("NotFound", "产物不存在");
+    return { id, title: item.title };
   }
 
   setTodo(todoId: string, todo?: TodoSummary) {
     if (todo) this.todos.set(todoId, todo);
     else this.todos.delete(todoId);
     for (const connection of this.connections) {
-      if (connection.workbench) this.deliver(connection, { type: "TodoUpdated", todoId, todo });
+      if (connection.unifiedWorkbench) this.deliver(connection, { type: "TodoUpdated", todoId, todo });
     }
   }
 
   setArtifact(artifactId: string, artifact?: ArtifactDetail) {
     if (artifact) this.artifacts.set(artifactId, artifact);
     else this.artifacts.delete(artifactId);
+    for (const todo of this.todos.values()) {
+      if (todo.artifact?.id === artifactId && !todo.artifact.deviceId && todo.artifact.title !== artifact?.title) {
+        this.setTodo(todo.id, { ...todo, artifact: artifact && { id: artifactId, title: artifact.title } });
+      }
+    }
     for (const connection of this.connections) {
-      if (connection.artifacts) this.deliver(connection, { type: "ArtifactUpdated", artifactId,
+      if (connection.unifiedWorkbench) this.deliver(connection, { type: "ArtifactUpdated", artifactId,
         ...(artifact && { artifact: artifactSummary(artifact) }) });
     }
   }
@@ -637,7 +643,7 @@ export class MockDaemon {
     if (!owner) throw commandError("PeerNotLinked", "还没添加电脑");
     if (!owner.online) throw commandError("TargetOffline", "电脑之间连不上");
     if (!owner.plugins.get("workbench")?.enabled) throw commandError("PluginUnavailable", "工作台已关闭");
-    if (!(kind === "todo" ? owner.todos : kind === "note" ? owner.notes : owner.artifacts).has(id)) throw commandError("NotFound", "引用不存在");
+    if (!(kind === "todo" ? owner.todos : owner.artifacts).has(id)) throw commandError("NotFound", "引用不存在");
     return owner;
   }
 
@@ -645,7 +651,7 @@ export class MockDaemon {
     for (const ref of refs ?? []) {
       if (ref.pluginId !== "workbench") continue;
       const owner = this.resourceOwner(ref);
-      if (ref.kind === "todo" && !owner.todos.has(ref.id) || ref.kind === "note" && !owner.notes.has(ref.id)) throw commandError("NotFound", "引用不存在");
+      if (ref.kind === "todo" && !owner.todos.has(ref.id) || ref.kind === "artifact" && !owner.artifacts.has(ref.id)) throw commandError("NotFound", "引用不存在");
       if (ref.start && owner.todos.get(ref.id)?.status === "completed") throw commandError("InvalidArguments", "待办已完成");
     }
   }
@@ -657,17 +663,13 @@ export class MockDaemon {
     for (const ref of refs ?? []) {
       if (ref.pluginId !== "workbench") continue;
       const recent = { deviceId, sessionId: session.id, title: session.title ?? ref.title, usedAt };
-      const sessions = (item: TodoSummary | NoteSummary) => [recent, ...item.sessions.filter(s => s.sessionId !== session.id || s.deviceId !== deviceId)].slice(0, 128);
+      const sessions = (item: TodoSummary | ArtifactDetail) => [recent, ...item.sessions.filter(s => s.sessionId !== session.id || s.deviceId !== deviceId)].slice(0, 128);
       const owner = this.resourceOwner(ref);
       const todo = ref.kind === "todo" && owner.todos.get(ref.id);
       if (todo && ref.start) owner.setTodo(ref.id, { ...todo, sessions: sessions(todo), updatedAt: usedAt,
         status: "inProgress", projectId: ref.source ? todo.projectId : todo.projectId ?? project?.id });
-      const note = ref.kind === "note" && owner.notes.get(ref.id);
-      if (note) {
-        const projects = !project || note.projects.some(p => p.projectId === project.id && p.deviceId === deviceId) ?
-          note.projects : [...note.projects, { deviceId, projectId: project.id, name: project.name }];
-        owner.setNote(ref.id, { ...note, sessions: sessions(note), projects, updatedAt: usedAt });
-      }
+      const artifact = ref.kind === "artifact" && owner.artifacts.get(ref.id);
+      if (artifact) owner.setArtifact(ref.id, { ...artifact, sessions: sessions(artifact), updatedAt: usedAt });
     }
   }
 
@@ -1177,8 +1179,7 @@ export class MockDaemon {
     if (!connection.greeted) {
       if (message.type !== "Hello") return;
       connection.greeted = true;
-      connection.workbench = !!message.features?.workbench && !!this.options.features?.workbench && this.options.relayTier !== "ordinary";
-      connection.artifacts = !!message.features?.artifacts && !!this.options.features?.artifacts && this.options.relayTier !== "ordinary";
+      connection.unifiedWorkbench = !!message.features?.unifiedWorkbench && !!this.options.features?.unifiedWorkbench && this.options.relayTier !== "ordinary";
       connection.activity = !!message.features?.sessionActivity && !!this.options.features?.sessionActivity;
       connection.deletion = !!message.features?.sessionDeletion && !!this.options.features?.sessionDeletion;
       this.deliver(connection, {
@@ -1684,12 +1685,6 @@ export class MockDaemon {
         this.files.set(id, file);
         return { type: "AttachmentUpload", received: file.received, attachment: file.attachment };
       }
-      case "ListNotes": {
-        const start = Number(command.cursor ?? 0);
-        const end = start + 3;
-        return { type: "NoteList", notes: [...this.notes.values()].slice(start, end).map(noteSummary),
-          ...(end < this.notes.size && { nextCursor: String(end) }) };
-      }
       case "FetchNote": {
         const { url } = command;
         const method = command.method ?? (/^https?:\/\/(x|twitter)\.com\//i.test(url) ? "firecrawl" : "local");
@@ -1699,50 +1694,27 @@ export class MockDaemon {
           if (path === "/empty" && method === "local") return reject(commandError("NoteNoContent", "没有正文"));
           if (path === "/unreachable") return reject(commandError("NoteUnreachable", "打不开"));
           if (path === "/firecrawl" && command.method !== "local") return reject(commandError("FirecrawlNotConfigured", "Firecrawl 未设置"));
-          const draftId = this.id("draft");
-          const article = demoArticle(draftId, url, Date.now());
-          this.drafts.set(draftId, article);
-          const { title, summary, site, author, publishedDate, imageCount, coverPath } = article;
-          resolve({ type: "NotePreview", draftId, method, title, summary, site, author, publishedDate, imageCount, coverPath });
+          resolve({ type: "NotePreview", method, ...demoArticle(url) });
         }, 450));
       }
-      case "GetNote": {
-        const note = this.notes.get(command.noteId);
-        if (!note) throw commandError("NotFound", "笔记不存在");
-        return { type: "NoteDetailResult", note };
-      }
-      case "SaveNote": {
-        const { noteId, draftId, projects = [], url, markdown = "" } = command;
-        const existing = this.notes.get(noteId);
-        if (existing) return { type: "NoteResult", note: noteSummary(existing) };
-        const draft = draftId ? this.drafts.get(draftId) : undefined;
-        if (draftId && !draft) throw commandError("NotFound", "抓取结果已过期");
-        const now = Date.now();
-        const title = command.title ?? draft?.title ?? Array.from(markdown.trim().split("\n")[0] || url!).slice(0, 200).join("");
-        const note: NoteDetail = { kind: markdown ? "markdown" : "url", markdown, url, imageCount: 0,
-          totalBytes: new TextEncoder().encode(markdown).length, sessions: [], ...draft, id: noteId, title, projects,
-          createdAt: now, updatedAt: now };
-        if (draftId) this.drafts.delete(draftId);
-        this.setNote(noteId, note);
-        return { type: "NoteResult", note: noteSummary(note) };
-      }
-      case "UpdateNote": {
-        const { noteId, title, projects, markdown } = command;
-        const old = this.notes.get(noteId);
-        if (!old) throw commandError("NotFound", "笔记不存在");
-        const note = { ...old, title: title ?? old.title, projects: projects ?? old.projects, updatedAt: Date.now() };
-        if (markdown !== undefined) {
-          if (note.kind === "url") note.kind = "markdown";
-          note.markdown = markdown;
-          note.summary = undefined;
-          note.totalBytes = new TextEncoder().encode(markdown).length + note.imageCount * notePhoto.length;
+      case "SaveNote":
+      case "UpdateArtifact": {
+        const { artifactId, markdown, title, projectId } = command;
+        const old = this.artifacts.get(artifactId);
+        if (command.type === "SaveNote" && old) return { type: "ArtifactPublished", artifact: artifactSummary(old) };
+        if (command.type === "UpdateArtifact") {
+          if (!old) throw commandError("NotFound", "产物不存在");
+          if (markdown === undefined) {
+            const next = { ...old, title: title ?? old.title, updatedAt: Date.now(),
+              projectId: projectId === undefined ? old.projectId : projectId ?? undefined };
+            this.setArtifact(artifactId, next);
+            return { type: "ArtifactPublished", artifact: artifactSummary(next) };
+          }
+          if (command.expectedVersion !== old.latestVersion) throw commandError("ArtifactChanged", "已有新版本");
         }
-        this.setNote(noteId, note);
-        return { type: "NoteResult", note: noteSummary(note) };
+        const artifact = this.publishNote(artifactId, { title, projectId, markdown: markdown!, url: command.type === "SaveNote" ? command.url : undefined });
+        return { type: "ArtifactPublished", artifact: artifactSummary(artifact) };
       }
-      case "DeleteNote":
-        this.setNote(command.noteId);
-        return { type: "Ok" };
       case "GetTodo": {
         const todo = this.todos.get(command.todoId);
         if (!todo) throw commandError("NotFound", "待办不存在");
@@ -1767,7 +1739,7 @@ export class MockDaemon {
         const existing = this.todos.get(todoId);
         if (existing) return { type: "TodoResult", todo: existing };
         const now = Date.now();
-        const todo: TodoSummary = { id: todoId, title, note: command.noteId ? this.linkedNote(command.noteId) : undefined, description, projectId, quadrant, dueDate, status: "pending",
+        const todo: TodoSummary = { id: todoId, title, artifact: command.artifactId ? this.linkedArtifact(command.artifactId) : undefined, description, projectId, quadrant, dueDate, status: "pending",
           sessions: [], createdAt: now, updatedAt: now };
         this.setTodo(todoId, todo);
         return { type: "TodoResult", todo };
@@ -1780,7 +1752,7 @@ export class MockDaemon {
           if (command[key] !== undefined) todo[key] = command[key] ?? undefined;
         }
         if (command.title !== undefined) todo.title = command.title;
-        if (command.noteId !== undefined) todo.note = command.noteId ? this.linkedNote(command.noteId) : undefined;
+        if (command.artifactId !== undefined) todo.artifact = command.artifactId ? this.linkedArtifact(command.artifactId) : undefined;
         if (command.quadrant !== undefined) todo.quadrant = command.quadrant ?? undefined;
         if (command.status) {
           todo.status = command.status;
@@ -1795,7 +1767,11 @@ export class MockDaemon {
       case "ListArtifacts": {
         const artifacts = [...this.artifacts.values()].filter(a => (!command.projectId || command.projectId === a.projectId) &&
           (!command.sessionId || command.sessionId === a.sourceSessionId) && (!command.query || a.title.includes(command.query)));
-        return { type: "ArtifactList", artifacts: artifacts.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, command.limit).map(artifactSummary) };
+        const start = Number(command.cursor ?? 0);
+        const end = start + (command.limit ?? 3);
+        const sorted = artifacts.filter(a => !command.kind || a.kind === command.kind).sort((a, b) => b.updatedAt - a.updatedAt);
+        return { type: "ArtifactList", artifacts: sorted.slice(start, end).map(artifactSummary),
+          ...(end < sorted.length && { nextCursor: String(end) }) };
       }
       case "GetArtifact": {
         const artifact = this.artifacts.get(command.artifactId);
@@ -1807,16 +1783,10 @@ export class MockDaemon {
         return { type: "Ok" };
       case "ReadArtifactFile": {
         const { artifactId, artifactVersion, path, offset = 0 } = command;
-        if (command.source === "note") {
-          const note = command.noteId ? this.notes.get(command.noteId) : this.drafts.get(command.draftId!);
-          if (!note || path !== note.coverPath) throw commandError("NotFound", "图片不存在");
-          return { type: "ArtifactFileData", version: digestOf(path), mimeType: "image/jpeg", size: notePhoto.length, offset,
-            data: encodeBytes(notePhoto.subarray(offset, offset + CHUNK)) };
-        }
         const key = [artifactId, artifactVersion, path].join("/");
         const bytes = artifactId && this.artifacts.has(artifactId) && this.artifactFiles.get(key);
         if (!bytes) throw commandError("NotFound", "文件不存在");
-        return { type: "ArtifactFileData", version: digestOf(key), mimeType: path.endsWith(".html") ? "text/html" : "application/octet-stream",
+        return { type: "ArtifactFileData", version: digestOf(key), mimeType: path.endsWith(".html") ? "text/html; charset=utf-8" : path.endsWith(".md") ? "text/markdown" : "application/octet-stream",
           size: bytes.length, offset, data: encodeBytes(bytes.subarray(offset, offset + CHUNK)) };
       }
       case "ReadAttachment": {
