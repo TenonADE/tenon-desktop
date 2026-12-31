@@ -263,6 +263,11 @@ export class ProtocolClient {
     this.dialers = new Map(this.routes.map((route) => [route, { attempt: 0, available: true }]));
   }
 
+  /** 暂存上传只属于当前链路，即使以同一种方式重连也要重新上传。 */
+  get connectionToken(): object | undefined {
+    return this.link;
+  }
+
   /** 正在用的途径，只用来显示。 */
   get route(): Route | undefined {
     return this.link?.route;
@@ -359,6 +364,7 @@ export class ProtocolClient {
       ((!this.features.unifiedWorkbench || this.relayTier === "ordinary") &&
         (command.type === "GetTodo" || command.type === "ImportTodo" || command.type === "ListTodos" || command.type === "CreateTodo" || command.type === "UpdateTodo" || command.type === "DeleteTodo" ||
           command.type === "FetchNote" || command.type === "SaveNote" || command.type === "UpdateArtifact" ||
+          command.type === "UploadArtifactFile" || command.type === "ImportArtifact" ||
           command.type === "ListArtifacts" || command.type === "GetArtifact" || command.type === "DeleteArtifact" ||
         command.type === "ReadArtifactFile" && command.source === "artifact")) ||
       (!this.features.sessionImages && command.type === "ReadSessionImage") ||

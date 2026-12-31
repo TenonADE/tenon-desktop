@@ -6,8 +6,10 @@ import { toastError } from "@/components/ui/toast";
 import { Dialog, DialogClose, DialogPopup, DialogTrigger } from "@/components/ui/dialog";
 import { artifactNote, artifactChatPlace, setNoteEdit, useWorkbench, type NoteEdit, type TodoPlace } from "@/state/workbench";
 import { ProjectPicker } from "./todo-input";
+import { exportArtifact } from "@/state/artifact-transfer";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Button } from "@/components/ui/button";
-import { ArrowClockwiseIcon, ArrowSquareOutIcon, ChatsIcon, PencilSimpleIcon, InfoIcon } from "@/components/ui/icons.gen";
+import { CaretDownIcon, DownloadSimpleIcon, GlobeIcon, ListChecksIcon, NotePencilIcon, ArrowClockwiseIcon, ArrowSquareOutIcon, ChatsIcon, PencilSimpleIcon, InfoIcon } from "@/components/ui/icons.gen";
 import { Select } from "@/components/ui/select";
 import { useT } from "@/i18n";
 import { readChunks, webLink, mountArtifact, readArtifactEntry, unmountArtifact, type Artifact } from "@/lib/artifact-host";
@@ -16,7 +18,7 @@ import { useTheme } from "@/theme";
 import { RequestError } from "@/lib/client";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
-import { errorCode, errorText, openSession, openWorkbenchChat, workbenchDraft } from "@/state/actions";
+import { errorCode, errorText, openSession, openWorkbenchChat, workbenchDraft, type Conversion } from "@/state/actions";
 import { clientFor } from "@/state/connections";
 import { openSnapshot, usePanels } from "@/state/panels";
 import { useApp } from "@/state/store";
@@ -123,11 +125,11 @@ export function ArtifactPanel({ hostId, artifactId, title, version, globalPage, 
   // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [hostId, artifactId, version, latest, attempt, unavailable, queued]);
 
-  function chat(text?: string) {
+  function chat(conversion?: Conversion) {
     if (!info) return;
     const place = artifactChatPlace(hostId, info, filter);
     useApp.setState({ artifactSelection: undefined });
-    workbenchDraft(place.hostId, place.projectId ?? null, "artifact", info, text, hostId);
+    workbenchDraft(place.hostId, place.projectId ?? null, "artifact", info, conversion, hostId);
   }
   function edit(next: NoteEdit) {
     if (!original) setOriginal({ ...next, ...next.original });
@@ -158,6 +160,17 @@ export function ArtifactPanel({ hostId, artifactId, title, version, globalPage, 
       setBusy(false);
     }
   }
+  async function download() {
+    if (!current || busy) return;
+    setBusy(true);
+    try {
+      await exportArtifact(hostId, artifactId, current.version);
+    } catch {
+      toastError(t("artifacts.exportFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function assign(projectId?: string) {
     try {
       await clientFor(hostId).request({ type: "UpdateArtifact", artifactId, projectId: projectId ?? null });
@@ -181,6 +194,8 @@ export function ArtifactPanel({ hostId, artifactId, title, version, globalPage, 
         className="h-7 px-2 text-meta" options={versionOptions} onChange={value => choose(Number(value) === newest ? undefined : Number(value))} />}
       <Button variant="ghost" size="icon-sm" title={t("common.refresh")} aria-label={t("common.refresh")}
         disabled={disabled} onClick={refresh}><ArrowClockwiseIcon /></Button>
+      {current && !editing && <Button size="icon-sm" variant="ghost" disabled={disabled} aria-label={t("artifacts.export")}
+        title={t("artifacts.export")} onClick={() => void download()}><DownloadSimpleIcon /></Button>}
       {info && <Dialog>
         <DialogTrigger render={<Button variant="ghost" size="icon-sm" title={t("artifacts.details")} aria-label={t("artifacts.details")} />}><InfoIcon /></DialogTrigger>
         <DialogPopup title={t("artifacts.details")} className="max-h-[80vh] overflow-y-auto text-ui">
@@ -206,7 +221,14 @@ export function ArtifactPanel({ hostId, artifactId, title, version, globalPage, 
             setRestored(false);
             setReading(false);
           }}><PencilSimpleIcon />{t("workbench.edit")}</Button>}
-        {isNote && <Button size="sm" onClick={() => chat(t("notes.extractPrompt"))}>{t("notes.extract")}</Button>}
+        <Menu>
+          <MenuTrigger render={<Button size="sm" />}>{t("artifacts.convert")}<CaretDownIcon /></MenuTrigger>
+          <MenuPopup align="end">
+            <MenuItem onClick={() => chat("todos")}><ListChecksIcon />{t("notes.extract")}</MenuItem>
+            {info.kind === "html" && <MenuItem onClick={() => chat("note")}><NotePencilIcon />{t("artifacts.makeNote")}</MenuItem>}
+            {info.kind === "note" && <MenuItem onClick={() => chat("page")}><GlobeIcon />{t("artifacts.makePage")}</MenuItem>}
+          </MenuPopup>
+        </Menu>
         <Button variant="primary" size="sm" onClick={() => chat()}>{t("notes.chat")}</Button>
       </>}
       {!globalPage && !editing && <Button variant="ghost" size="icon-sm" title={t("artifacts.open")} aria-label={t("artifacts.open")}

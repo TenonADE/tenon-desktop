@@ -1,12 +1,12 @@
 import type { ArtifactKind, ArtifactSummary } from "@tenonade/protocol";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { TopBar } from "@/components/top-bar";
 import { artifactIcons } from "../workbench-link";
 import { Thumbnail } from "@/components/thread/artifact-card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
 import { inputContent, inputRow } from "@/components/ui/field";
-import { ListBulletsIcon, MagnifyingGlassIcon, PlusIcon, TableIcon, TrashIcon } from "@/components/ui/icons.gen";
+import { ListBulletsIcon, MagnifyingGlassIcon, PlusIcon, UploadSimpleIcon, TableIcon, TrashIcon } from "@/components/ui/icons.gen";
 import { LocalMark, ProjectIcon } from "@/components/ui/place-icons";
 import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
@@ -22,6 +22,7 @@ import {
   artifactNote, canAddTodo, deleteArtifact, deliver, discardQueued, lastNotePlace, loadArtifacts, loadTodos, projectKey, queuedId,
   setNewNote, setTodoView, useDeliveries, useWorkbench, useWorkbenchHosts, workbenchOnline, workbenchProjects, type NewNote, type QueuedItem,
 } from "@/state/workbench";
+import { ImportArtifactDialog } from "./import-artifact";
 import { ArtifactPanel } from "./artifact-panel";
 import { NoteInput } from "./note-input";
 import { TodoInput } from "./todo-input";
@@ -72,6 +73,19 @@ export function WorkbenchPage() {
   const [busy, setBusy] = useState(false);
   const computers = ids.flatMap(id => hosts[id] ?? []);
   const targets = computers.filter(host => canAddTodo(host, enabled));
+  const picker = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File>();
+  const [over, setOver] = useState(false);
+  function drag(event: DragEvent) {
+    if (!event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setOver(event.type !== "drop");
+    if (event.type !== "drop") return;
+    if (!targets.length) return toastError(t("workbench.noHost"));
+    if (event.dataTransfer.files.length !== 1) return toastError(t("artifacts.oneFile"));
+    setFile(event.dataTransfer.files[0]);
+  }
   const projects = workbenchProjects(projectHosts);
   const filter = projects.has(project) ? project : "";
   const needle = query.trim().toLowerCase();
@@ -167,7 +181,9 @@ export function WorkbenchPage() {
         </div>
         <TodoList rows={todos} targets={targets} grid={grid} />
       </div>
-      <div ref={wall} className="quiet-scroll min-w-0 flex-1 overflow-y-auto px-1">
+      <div ref={wall} className={cn("quiet-scroll min-w-0 flex-1 overflow-y-auto px-1", over && "rounded-lg bg-tint ring-2 ring-focus")}
+        onDragEnter={drag} onDragOver={drag} onDrop={drag}
+        onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false); }}>
         {grid && <>
           <div className="mb-3.5 flex h-8 items-center gap-2">
             <h2 className="text-title font-semibold">{t("workbench.quadrants")}</h2>
@@ -179,6 +195,13 @@ export function WorkbenchPage() {
         <div className="mb-3.5 flex min-h-8 flex-wrap items-center gap-2">
           <h2 className="text-title font-semibold">{t("artifacts.title")}</h2>
           <span className="mr-auto text-meta text-fg-muted">{cards.length}</span>
+          <input ref={picker} type="file" hidden accept=".tenon" onChange={event => {
+            setFile(event.target.files?.[0]);
+            event.target.value = "";
+          }} />
+          {!!targets.length && <Button variant="ghost" onClick={() => picker.current?.click()}>
+            <UploadSimpleIcon />{t("artifacts.import")}
+          </Button>}
           {!!targets.length && !start && <Button className="bg-card px-3 shadow-card" onClick={() => begin({ place: lastNotePlace(targets) })}>
             <PlusIcon className="text-link" />{t("notes.add")}
           </Button>}
@@ -220,6 +243,7 @@ export function WorkbenchPage() {
         </div>
       </div>
     </div>
+    {file && <ImportArtifactDialog file={file} targets={targets} close={() => setFile(undefined)} />}
     <Dialog open={!!selected} onOpenChange={open => { if (!open) useApp.setState({ artifactSelection: undefined }); }}>
       <DialogPopup title={current?.artifact.title ?? t("artifacts.title")} className="flex h-[90vh] w-[92vw] flex-col">
         {selected && <div className="min-h-0 flex-1 overflow-hidden rounded-lg bg-card">

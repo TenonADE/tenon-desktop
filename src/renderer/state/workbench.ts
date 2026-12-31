@@ -26,7 +26,7 @@ export function workbenchOnline(host?: HostState): host is HostState {
 }
 
 export interface TodoPlace { hostId: string; projectId?: string }
-export interface TodoLink { todoId: string; text: string }
+export interface TodoLink { todoId: string; text?: string }
 export interface QueuedItem {
   hostId: string;
   name: string;
@@ -191,11 +191,22 @@ export function addTodo(place: TodoPlace, text: string, quadrant?: TodoQuadrant)
   void deliver(command.todoId);
 }
 
+export const rememberArtifactPlace = (lastNote: TodoPlace) => save({ lastNote });
+
+export function saveTodoNote(hostId: string, id: string) {
+  const host = useApp.getState().hosts[hostId];
+  const todo = host?.todos?.find(row => row.id === id);
+  if (!workbenchOnline(host) || !todo || todo.artifact) return;
+  const pending = useWorkbench.getState().queue.find(row => row.hostId === hostId && row.link?.todoId === id);
+  if (pending) return void deliver(queuedId(pending));
+  addNote({ hostId, projectId: todo.projectId }, { title: todo.title, markdown: todo.description?.trim() ? todo.description : todo.title }, { todoId: id });
+}
+
 export function addNote(place: TodoPlace, content: Pick<SaveNote, "markdown" | "url" | "title">, link?: TodoLink) {
   const host = useApp.getState().hosts[place.hostId]!;
   const command: SaveNote = { type: "SaveNote", artifactId: crypto.randomUUID(), ...content, projectId: place.projectId };
   const item = { hostId: host.id, name: host.name, createdAt: Date.now(), command, link };
-  save({ newNote: undefined, lastNote: place, queue: [...useWorkbench.getState().queue, item] });
+  save({ ...((!link || link.text) && { newNote: undefined, lastNote: place }), queue: [...useWorkbench.getState().queue, item] });
   void deliver(command.artifactId);
 }
 
@@ -257,18 +268,22 @@ export async function deliver(id: string) {
     const { command, link, hostId } = item;
     const result = await clientFor(hostId).request(command);
     if (link && result.type === "ArtifactPublished") {
-      // 只改仍含原链接的最新待办。重连重试时，已关联的待办不再写一次。
+      // 关联前再核对最新待办，不能覆盖其他产物，也不重复写已成功的关联。
       const todo = useApp.getState().hosts[hostId]?.todos?.find(candidate => candidate.id === link.todoId);
       if (!todo) throw new Error(t("notes.linkChanged"));
       if (todo.artifact?.id !== id) {
-        const patch = artifactLinkPatch(todo, link.text, result.artifact);
-        if (patch.title === undefined && patch.description === undefined) throw new Error(t("notes.linkChanged"));
+        if (todo.artifact) {
+          useDeliveries.setState({ [id]: t("workbench.alreadyLinked") });
+          return;
+        }
+        const patch = link.text ? artifactLinkPatch(todo, link.text, result.artifact) : { artifactId: id };
+        if (link.text && patch.title === undefined && patch.description === undefined) throw new Error(t("notes.linkChanged"));
         await updateTodo(hostId, todo.id, patch);
       }
     }
     if (useWorkbench.getState().queue.includes(item)) discardQueued(id);
   } catch (error) {
-    useDeliveries.setState({ [id]: String(error) });
+    useDeliveries.setState({ [id]: item.link && !item.link.text ? t("workbench.retryNote") : String(error) });
   }
 }
 

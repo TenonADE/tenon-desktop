@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { moveDraft } from "../components/composer/place";
 import { mentionHosts } from "../components/session-mentions";
-import { inputKey, newDraft, openWorkbenchChat, referenceProblem, resumeQueue, retryClients, sendInput, setDraft, setPluginEnabled, startClients, stopClients, workbenchDraft } from "./actions";
+import { inputKey, newDraft, openWorkbenchChat, referenceProblem, resumeQueue, retryClients, sendInput, setDraft, setPluginEnabled, startClients, stopClients, todoPageDraft, workbenchDraft } from "./actions";
 import { connections } from "./connections";
 import { inputHost, setInput, type Input } from "./outbox";
 import { currentPlace, openSnapshot, usePanels } from "./panels";
@@ -101,7 +101,8 @@ it("全局待办跨机开始、回到对话、读取最新状态和撤销", asyn
 });
 
 it("跨机聊笔记，面板跟随切换，保留产物所属项目，同 ID 产物不共用标签", async () => {
-  workbenchDraft("local", null, "artifact", note(), "总结");
+  workbenchDraft("local", null, "artifact", note());
+  setInput(key(), { ...draft(), text: "总结" });
   onRemote();
   const tabs = () => usePanels.getState().places[currentPlace().key]?.tabs;
   expect(tabs()).toMatchObject([{ hostId: "local", artifactId: note().id }]);
@@ -177,4 +178,23 @@ it("跨机改项目保留笔记和记录，删除失败可以续做，同 ID 不
   await expect(changeTodoProject("local", other.id, dest)).rejects.toThrow(/不同|differ/);
   expect(todo(other.id)).toEqual(other);
   expect(b().todos.get(other.id)?.title).toBe("不同");
+});
+
+it("待办做页面换电脑只沿用同仓项目，无匹配则清空，普通草稿仍用目标电脑的项目", () => {
+  const id = remote().id;
+  const item = todo("todo-6");
+  newDraft({ hostId: id, projectId: "p-tenon" });
+  setInput(key(), { text: "远端草稿", mentions: [] });
+  todoPageDraft("local", item);
+  moveDraft(id);
+  expect(state().draft.projectId).toBeNull();
+  expect(draft().mentions[0]).toMatchObject({ resource: "todo", id: item.id });
+  todoPageDraft("local", todo("todo-0"));
+  moveDraft(id);
+  expect(state().draft.projectId).toBe("p-tenon");
+  newDraft({ hostId: "local", projectId: "p-site" });
+  setInput(key(), { text: "普通草稿", mentions: [] });
+  moveDraft(id);
+  expect(state().draft.projectId).toBe("p-tenon");
+  expect(draft().text).toBe("远端草稿");
 });

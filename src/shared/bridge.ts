@@ -30,6 +30,7 @@ export const Channels = {
   hostsRemove: "desktop:hosts:remove",
   hostsChanged: "desktop:hosts:changed",
   cache: "desktop:cache:access",
+  dialogSaveArtifact: "desktop:dialog:save-artifact",
   /** 选本地目录，例如安装插件。取消时返回 null。 */
   dialogPickDirectory: "desktop:dialog:pick-directory",
   /** 在访达或资源管理器里打开本机的文件夹。 */
@@ -244,6 +245,7 @@ export interface DesktopBridge {
   finishPeer(hostId: string, updateId: string, peerRelay: boolean): Promise<void>;
   /** 用电脑推送的地址替换已保存的。direct 表示当前是直连，正在用的地址会保留。返回地址或 relay 有没有变。 */
   saveRoutes(hostId: string, routes: HostRoutes, direct: boolean): Promise<boolean>;
+  saveArtifact(title: string, data: Uint8Array): Promise<void>;
   pickDirectory(title: string): Promise<string | null>;
   /** 路径不是已有的文件夹，或系统打不开时返回 false。 */
   openDirectory(path: string): Promise<boolean>;

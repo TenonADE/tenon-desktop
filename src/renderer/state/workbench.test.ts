@@ -7,7 +7,7 @@ import { connections } from "./connections";
 import { createHost, useApp } from "./store";
 import {
   applyArtifactUpdate, loadArtifacts, addNote, lastNotePlace, artifactLinkPatch, setNoteEdit, setNewNote, queuedId,
-  addTodo, applyTodoUpdate, changeDestination, deliver, discardQueued, lastTodoPlace, loadTodos, projectKey, restoreWorkbench,
+  saveTodoNote, useDeliveries, addTodo, applyTodoUpdate, changeDestination, deliver, discardQueued, lastTodoPlace, loadTodos, projectKey, restoreWorkbench,
   setTodoView, todoText, workbenchOnline, updateTodo, useWorkbench, workbenchProjects,
 } from "./workbench";
 
@@ -275,6 +275,25 @@ it("新笔记和修改按电脑保留，恢复原文或确认放弃后不再恢�
   restoreWorkbench();
   expect(saved().edits?.[key]).toBeUndefined();
   expect(saved().newNote).toBeUndefined();
+});
+
+it("待办存成笔记保留项目、说明和原件，重复点击或关联失败重试仍只有一份", async () => {
+  const { client, demo } = connection();
+  const { todo } = await client.request({ type: "CreateTodo", todoId: "convert", title: "写说明", description: "保留原文", projectId: "p-tenon" });
+  const count = demo!.artifacts.size;
+  const fail = vi.spyOn(demo!, "setTodo").mockImplementationOnce(() => { throw new Error("关联失败"); });
+  saveTodoNote("local", todo.id);
+  saveTodoNote("local", todo.id);
+  const id = queuedId(saved().queue[0]!);
+  await vi.waitUntil(() => !!useDeliveries.getState()[id]);
+  fail.mockRestore();
+  expect(demo!.artifacts.get(id)).toMatchObject({ title: todo.title, projectId: todo.projectId, kind: "note" });
+  expect(new TextDecoder().decode(demo!.artifactFiles.get(id + "/1/note.md"))).toBe(todo.description);
+  saveTodoNote("local", todo.id);
+  await vi.waitUntil(() => !saved().queue.length);
+  saveTodoNote("local", todo.id);
+  expect(demo!.artifacts.size).toBe(count + 1);
+  expect(demo!.todos.get(todo.id)).toMatchObject({ title: todo.title, description: todo.description, status: "pending", artifact: { id } });
 });
 
 it("恢复旧工作台和消息队列，保留正文、网址和待办，去掉失效的笔记引用", () => {

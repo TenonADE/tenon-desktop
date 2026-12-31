@@ -393,6 +393,8 @@ describe("跨机能力协商", () => {
       { type: "ImportTodo", todo: { id: "t", title: "T", status: "pending", sessions: [], createdAt: 1, updatedAt: 1 } },
       { type: "ListTodos" }, { type: "CreateTodo", todoId: "t", title: "T" },
       { type: "UpdateTodo", todoId: "t", status: "completed" }, { type: "DeleteTodo", todoId: "t" },
+      { type: "UploadArtifactFile", artifactId: "a", uploadId: "u", path: "a.html", size: 0, offset: 0, data: "" },
+      { type: "ImportArtifact", artifactId: "a", uploadId: "u", entry: "a.html", title: "A" },
       { type: "ListArtifacts" }, { type: "GetArtifact", artifactId: "a" }, { type: "DeleteArtifact", artifactId: "a" },
       { type: "ReadArtifactFile", source: "artifact", artifactId: "a", artifactVersion: 1, path: "index.html" },
       { type: "SendTurn", sessionId: "s", ...message }, { type: "OpenTopic", sessionId: "s", message },

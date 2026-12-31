@@ -6,7 +6,7 @@ import { create } from "zustand";
 import type {
   ImportableSession, ProjectSettings,
   Avatar, AvatarUpdate, ProjectAvatar, ProjectAvatarUpdate, ReadAvatar, ReadProjectAvatar, Group, PinScope, UpdateGroup, UpdateProject, UpdateSession, SetAssistSettings, SetInstructionSettings, ApprovalDecision, CreateSession, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, MessageMatch, Partner, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
-  QuestionAnswer, WorkbenchSession, RemoteTarget, Runtime, OpenTopic, SearchMessages, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
+  QuestionAnswer, TodoSummary, WorkbenchSession, RemoteTarget, Runtime, OpenTopic, SearchMessages, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
 } from "@tenonade/protocol";
 import { isWsl, ROUTES, type HostInfo } from "../../shared/bridge";
 import { toastError, toastManager } from "../components/ui/toast";
@@ -1465,14 +1465,32 @@ export function newDraft(options: { hostId?: string; projectId?: string | null; 
   useApp.setState({ focusInput: state.focusInput + 1 });
 }
 
-export function workbenchDraft(hostId: string, projectId: string | null, resource: "todo" | "artifact", item: { id: string; title: string }, text = "", ownerId = hostId) {
+export const todoPageKey = (deviceId: string | undefined, id: string) => "$workbench:" + JSON.stringify([deviceId, "todoPage", id]);
+
+/** 做页面只是普通提及，不能带“开始做”的卡片，也不复用那张卡片的草稿。 */
+export function todoPageDraft(hostId: string, todo: TodoSummary) {
+  const deviceId = useApp.getState().hosts[hostId]!.deviceId;
+  const key = todoPageKey(deviceId, todo.id);
+  newDraft({ hostId, projectId: todo.projectId ?? null, workbenchKey: key });
+  if (useApp.getState().hosts[hostId]!.inputs[key]) return;
+  const { id, title } = todo;
+  setInput(key, { text: "@" + title + " " + t("workbench.pagePrompt"), mentions: [{ resource: "todo", id, title, deviceId, start: 0 }] });
+  flushInputs();
+}
+
+const conversionPrompts = { todos: "notes.extractPrompt", page: "artifacts.pagePrompt", note: "artifacts.notePrompt" } as const;
+export type Conversion = keyof typeof conversionPrompts;
+
+export function workbenchDraft(hostId: string, projectId: string | null, resource: "todo" | "artifact", item: { id: string; title: string }, conversion?: Conversion, ownerId = hostId) {
   const { id, title } = item;
   const deviceId = useApp.getState().hosts[ownerId]!.deviceId;
-  const key = "$workbench:" + JSON.stringify([deviceId, resource, id]);
+  const parts = [deviceId, resource, id];
+  if (conversion) parts.push(conversion);
+  const key = "$workbench:" + JSON.stringify(parts);
   newDraft({ hostId, projectId, workbenchKey: key });
   const before = useApp.getState().hosts[hostId]!.inputs[key];
-  const message = [before?.text, text && !before?.text.endsWith(text) && text].filter(Boolean).join("\n");
-  setInput(key, { text: message, mentions: [{ resource, deviceId, id, title, card: true },
+  const text = before?.text ?? (conversion ? t(conversionPrompts[conversion]) : "");
+  setInput(key, { text, mentions: [{ resource, deviceId, id, title, card: true },
     ...(before?.mentions.filter(m => !m.card && !(m.resource === resource && m.id === id && m.deviceId === deviceId)) ?? [])] });
   flushInputs();
   if (resource === "artifact") openSnapshot(ownerId, id, title);

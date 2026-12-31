@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { t } from "../i18n";
 import { moveDraft } from "../components/composer/place";
-import { inputKey, newDraft, retryClients, sendInput, setDraft, setPluginEnabled, startClients, stopClients, workbenchDraft } from "./actions";
+import { inputKey, newDraft, retryClients, sendInput, setDraft, setPluginEnabled, startClients, stopClients, todoPageDraft, workbenchDraft } from "./actions";
 import * as scenario from "../lib/mock/scenario";
 import { connections } from "./connections";
 import { hasInput, inputHost, setInput } from "./outbox";
@@ -183,4 +184,40 @@ it("插话和排队带普通引用，不启动待办、不改它的项目", asyn
   expect(requests()[1]?.type).toBe("SendTurn");
   for (const request of requests()) expect(request.resourceReferences).toEqual([{ id: item.id, title: item.title, kind: "todo", pluginId: "workbench" }]);
   expect(todo(item.id)).toMatchObject({ status: "pending", projectId: item.projectId });
+});
+
+it("待办做成页面预填普通引用，发送前不执行，发送后不改变待办状态", async () => {
+  const item = todo("todo-6");
+  const before = daemon().artifacts.size;
+  todoPageDraft("local", item);
+  assistant();
+  const input = local().inputs[key()]!;
+  expect(input.text).toContain("@" + item.title);
+  expect(input.mentions).toMatchObject([{ resource: "todo", id: item.id, start: 0 }]);
+  expect(input.mentions[0]).not.toHaveProperty("card");
+  expect(daemon().artifacts.size).toBe(before);
+  await sendInput(key());
+  await ready();
+  const message = current().items.find(i => i.type === "userMessage")!;
+  expect(message.resourceReferences).toEqual([{ pluginId: "workbench", kind: "todo", id: item.id, title: item.title }]);
+  expect(todo(item.id).status).toBe(item.status);
+  expect(daemon().artifacts.size).toBe(before + 1);
+});
+
+it("同一产物的两种转换和聊天草稿互不混用，重开转换保留改写的要求", () => {
+  const article = note("long");
+  workbenchDraft("local", null, "artifact", article, "todos");
+  const extract = key();
+  setInput(extract, { ...local().inputs[extract]!, text: "只列三条待办" });
+  workbenchDraft("local", null, "artifact", article, "page");
+  expect(key()).not.toBe(extract);
+  expect(local().inputs[key()]!.text).toBe(t("artifacts.pagePrompt"));
+  workbenchDraft("local", null, "artifact", article);
+  expect(local().inputs[key()]!.text).toBe("");
+  setInput(key(), { ...local().inputs[key()]!, text: "聊聊第一段" });
+  workbenchDraft("local", null, "artifact", article, "todos");
+  expect(key()).toBe(extract);
+  expect(local().inputs[key()]!.text).toBe("只列三条待办");
+  workbenchDraft("local", null, "artifact", article);
+  expect(local().inputs[key()]!.text).toBe("聊聊第一段");
 });

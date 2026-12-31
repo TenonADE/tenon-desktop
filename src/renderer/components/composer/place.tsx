@@ -10,7 +10,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { toastManager } from "@/components/ui/toast";
 import { t as translate, useT } from "@/i18n";
 import { computerNote, managesRemote, projectGroups, projectNote, toggleRemote } from "@/lib/remote-projects";
-import { inputKey, newDraft, setDraft } from "@/state/actions";
+import { inputKey, newDraft, setDraft, todoPageKey } from "@/state/actions";
 import { deviceHost, sameProject } from "@/state/workbench";
 import { openSnapshot } from "@/state/panels";
 import { DRAFT, setInput } from "@/state/outbox";
@@ -41,7 +41,8 @@ export function moveDraft(hostId: string) {
   if (text) parted = attachments?.length ? from.id : undefined;
   if (input) setInput(key, { text: "", mentions: [] }, from.id);
   // 带着待办或产物时只认同一个仓库的项目，避免改到那台电脑上次用的项目。
-  const projectId = mentions.some(m => m.card) ? sameProject(from, draft.projectId ?? null, hosts[hostId]!)
+  const followProject = mentions.some(m => m.card || (m.resource === "todo" && key === todoPageKey(m.deviceId, m.id)));
+  const projectId = followProject ? sameProject(from, draft.projectId ?? null, hosts[hostId]!)
     : draft.projectId === null ? null : undefined;
   newDraft({ hostId, workbenchKey, ...(projectId !== undefined && { projectId }) });
   if (text || mentions.length) setInput(workbenchKey ?? DRAFT, { text, mentions }, hostId);
