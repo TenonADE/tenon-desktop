@@ -130,7 +130,8 @@ describe("进行中说话", () => {
     void sendInput(id);
     await until(() => said().length === 2);
     expect(itemsOf(daemon.sessions.get(id)!.log).at(-1)).toMatchObject({
-      type: "userMessage", turnId, references: [other], remoteReferences: [{ peerId, sessionId: "far", title: "远" }],
+      type: "userMessage", turnId, references: [other], referenceTitles: { [other]: "旧任务" },
+      remoteReferences: [{ peerId, sessionId: "far", title: "远" }],
     });
   });
 
@@ -201,7 +202,8 @@ describe("进行中说话", () => {
     void sendInput(id);
     await until(() => said().length === 2);
     expect(itemsOf(daemon.sessions.get(id)!.log).at(-1)).toMatchObject({
-      type: "userMessage", references: ["near"], remoteReferences: [{ peerId, sessionId: "far", title: "远" }],
+      type: "userMessage", references: ["near"], referenceTitles: { near: "近" },
+      remoteReferences: [{ peerId, sessionId: "far", title: "远" }],
     });
   });
 

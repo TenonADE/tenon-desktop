@@ -674,7 +674,8 @@ export class MockDaemon {
   /** 开始一轮并写入用户消息；autoplay 为 true 时交给 onTurn 播放回复。 */
   startTurn(sessionId: string, text: string, config?: SessionConfig, autoplay = true, references?: Turn["references"],
     attachments?: UserMessageItem["attachments"], remoteReferences?: Turn["remoteReferences"], replyFrom?: string,
-    answersTo?: UserMessageItem["answersTo"], partners?: Turn["partners"], resourceReferences?: Turn["resourceReferences"]): { turn: Turn; signal: AbortSignal } {
+    answersTo?: UserMessageItem["answersTo"], partners?: Turn["partners"], resourceReferences?: Turn["resourceReferences"],
+    referenceTitles?: UserMessageItem["referenceTitles"]): { turn: Turn; signal: AbortSignal } {
     const s = this.must(sessionId);
     this.checkReferences(resourceReferences);
     s.activeTurn?.abort.abort();
@@ -698,6 +699,7 @@ export class MockDaemon {
     this.append(sessionId, { type: "TurnStarted", turn });
     this.append(sessionId, { type: "ItemAdded", item: {
       type: "userMessage", id: this.id("u"), turnId: turn.id, status: "completed", text,
+      ...(referenceTitles && { referenceTitles }),
       ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(resourceReferences && { resourceReferences }), ...(partners && { partners }), ...(attachments && { attachments }), ...(replyFrom && { replyFrom }), ...(answersTo && { answersTo }),
     } });
     if (resourceReferences) this.useResources(s.session, resourceReferences);
@@ -865,7 +867,8 @@ export class MockDaemon {
       this.append(sessionId, { type: "ItemUpdated", item: { ...card, topics } });
       this.startTurn(session.id, topic.message, undefined, true, undefined, undefined, undefined, sessionId);
     } else if (message) {
-      this.startTurn(session.id, message.text, undefined, true, message.references, attachments, message.remoteReferences, undefined, undefined, partners, message.resourceReferences);
+      this.startTurn(session.id, message.text, undefined, true, message.references, attachments, message.remoteReferences,
+        undefined, undefined, partners, message.resourceReferences, message.referenceTitles);
     }
     return this.must(session.id).session;
   }
@@ -1830,7 +1833,8 @@ export class MockDaemon {
         const attachments = this.attached(s.session, command.attachments);
         const { text, answersTo } = this.takeAnswers(command.sessionId, command.text, command.answers, command.skipQuestions);
         if (command.config || s.session.snoozedUntil) this.update(command.sessionId, { ...s.session, ...(command.config ? { config: command.config } : {}), snoozedUntil: undefined });
-        return this.startTurn(command.sessionId, text, command.config, true, command.references, attachments, command.remoteReferences, undefined, answersTo, partners, command.resourceReferences).turn;
+        return this.startTurn(command.sessionId, text, command.config, true, command.references, attachments, command.remoteReferences,
+          undefined, answersTo, partners, command.resourceReferences, command.referenceTitles).turn;
       }
       case "DecideDelegation": {
         const { sessionId, delegationId, decision } = command;
@@ -1858,7 +1862,7 @@ export class MockDaemon {
       case "SkipQuestion":
         return this.answer(command);
       case "SteerTurn": {
-        const { sessionId, turnId, references, remoteReferences, resourceReferences } = command;
+        const { sessionId, turnId, references, referenceTitles, remoteReferences, resourceReferences } = command;
         if (this.must(sessionId).activeTurn?.id !== turnId) throw commandError("TurnNotActive", "这一轮已经结束");
         this.checkReferences(resourceReferences);
         const partners = this.mentioned(command.partners);
@@ -1866,7 +1870,8 @@ export class MockDaemon {
         const { text, answersTo } = this.takeAnswers(sessionId, command.text, command.answers, command.skipQuestions);
         this.append(sessionId, { type: "ItemAdded", item: {
           type: "userMessage", id: this.id("u"), turnId, status: "completed", text,
-          ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(resourceReferences && { resourceReferences }), ...(partners && { partners }), ...(attachments && { attachments }), ...(answersTo && { answersTo }),
+          ...(references && { references }), ...(referenceTitles && { referenceTitles }), ...(remoteReferences && { remoteReferences }),
+          ...(resourceReferences && { resourceReferences }), ...(partners && { partners }), ...(attachments && { attachments }), ...(answersTo && { answersTo }),
         } });
         if (resourceReferences) this.useResources(this.must(sessionId).session, resourceReferences);
         return { type: "Ok" };

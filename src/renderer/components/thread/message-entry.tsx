@@ -2,7 +2,6 @@ import type { AgentMessageItem, UserMessageItem } from "@tenonade/protocol";
 import { WorkbenchLink } from "../workbench-link";
 import { ArrowBendUpLeftIcon, GitBranchIcon, PuzzlePieceIcon } from "@/components/ui/icons.gen";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
-import { useShallow } from "zustand/react/shallow";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { hourMinute } from "@/lib/ago";
 import { cn } from "@/lib/cn";
@@ -71,25 +70,21 @@ function PlaceChange({ peerId, sessionId }: { peerId: string | null; sessionId: 
   return <WallNote icon={<><HostIcon hostId={hostId} className="size-icon" />{name && <LocalMark hostId={hostId} />}</>}>{name ? t("message.placeRemote", { name }) : t("message.placeLocal")}</WallNote>;
 }
 
-/** 跨机引用带着发送时的标题。本机只存了 ID，按输入时的规则从会话列表取标题。 */
+/** 只用选中时的标题定位，避免把旧消息里手打的新名字当成引用。 */
 function useSessionMentions(item: UserMessageItem, text: string) {
-  const targets = useMemo<Mention[]>(() => [
-    ...(item.references ?? []).map(id => ({ id, title: "" })),
-    ...(item.remoteReferences ?? []).map(({ sessionId: id, peerId, title = "" }) => ({ id, peerId, title })),
-  ], [item.references, item.remoteReferences]);
-  const titles = useApp(useShallow(state => !targets.length ? undefined : targets.map(({ id, title }) => {
-    const session = state.sessions[id]?.session;
-    return title || (session?.title ? titleOf(session).replace(/\s+/g, " ").trim() : "");
-  })));
   return useMemo(() => {
-    if (!titles) return [];
-    const starts = sentMentionStarts(text, titles, [
+    if (!item.references && !item.remoteReferences) return [];
+    const targets: Mention[] = [
+      ...(item.references ?? []).map(id => ({ id, title: item.referenceTitles?.[id] ?? "" })),
+      ...(item.remoteReferences ?? []).map(({ sessionId: id, peerId, title = "" }) => ({ id, peerId, title })),
+    ];
+    const starts = sentMentionStarts(text, targets.map(m => m.title), [
       ...(item.partners ?? []).map(p => p.name),
       ...(item.resourceReferences ?? []).map(r => r.title),
     ]);
-    return targets.map((target, i) => ({ ...target, title: titles[i]!, start: starts[i] }))
+    return targets.map((target, i) => ({ ...target, start: starts[i] }))
       .sort((a, b) => (a.start ?? text.length) - (b.start ?? text.length));
-  }, [targets, titles, text, item.partners, item.resourceReferences]);
+  }, [item, text]);
 }
 
 function SessionLink({ mention: { id, peerId, title, start }, hostId, inline = false, hidden = false }: {
@@ -97,7 +92,8 @@ function SessionLink({ mention: { id, peerId, title, start }, hostId, inline = f
 }) {
   const t = useT();
   const computer = useApp(state => peerId ? peerHostName(state, peerId) : hostId && state.hosts[hostId]?.name);
-  const label = "@" + (title || t("common.unnamedSession"));
+  const fallback = useApp(state => title ? undefined : state.sessions[id]?.session);
+  const label = "@" + (title || (fallback ? titleOf(fallback) : t("common.unnamedSession")));
   const name = peerId ? `${label} · ${computer}` : label;
   const hint = peerId && computer ? t("composer.remoteMention", { name: computer }) : computer;
   const open = () => openPeerSession(id, hostId, peerId);

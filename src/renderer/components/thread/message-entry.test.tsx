@@ -56,7 +56,8 @@ afterEach(() => {
 it("本机和跨机对话只在原文中出现一次，按发送时的标题跳转，保留搭档和复制原文", () => {
   const text = "让 @编辑 对照 @准备发布 和 @Tenon 产品功能展示，@其他 不处理";
   const html = render({
-    text, references: ["p"], remoteReferences: [{ peerId: "peer", sessionId: "r", title: "Tenon 产品功能展示" }],
+    text, references: ["p"], referenceTitles: { p: "准备发布" },
+    remoteReferences: [{ peerId: "peer", sessionId: "r", title: "Tenon 产品功能展示" }],
     partners: [{ id: "edit", name: "编辑" }],
   });
   expect(html.replace(/<[^>]*>/g, "")).toBe(text);
@@ -64,10 +65,28 @@ it("本机和跨机对话只在原文中出现一次，按发送时的标题跳�
   expect(copy).toBe(text);
 });
 
+it("改名后仍高亮发送时的标题，手打的新标题保持原文", () => {
+  const text = "把 @标题 A 改成 @准备发布";
+  const html = render({ text, references: ["p"], referenceTitles: { p: "标题 A" } });
+  expect(html).toMatch(/把 <span data-reference="2"[^>]*>@标题 A<\/span> 改成 @准备发布<\/span>/);
+  expect(html.replace(/<[^>]*>/g, "")).toBe(text);
+  expect(copy).toBe(text);
+});
+
+it("旧消息没有本机标题时不把链接移到手打的新名字，跨机引用仍按发送时标题定位", () => {
+  const text = "把 @旧名 改成 @准备发布，参考 @远端";
+  const html = render({
+    text, references: ["p"], remoteReferences: [{ peerId: "peer", sessionId: "r", title: "远端" }],
+  });
+  expect(html).toContain("把 @旧名 改成 @准备发布，参考 ");
+  expect(html).toMatch(/data-reference="\d+"[^>]*>@远端<.*<button[^>]*>@准备发布<\/button>/);
+});
+
 it("找不到唯一位置的引用留在正文后，不能给同名或手打的词绑定错误的对话", () => {
   const text = "参考 @准备发布 和 @准备发布，邮件 test@发布";
   const html = render({
-    text, references: ["p"], remoteReferences: [{ peerId: "peer", sessionId: "r", title: "发布" }],
+    text, references: ["p"], referenceTitles: { p: "准备发布" },
+    remoteReferences: [{ peerId: "peer", sessionId: "r", title: "发布" }],
   });
   expect(html).toContain(text + "</span>");
   expect(html).toMatch(/邮件 test@发布.*@准备发布.*@发布 · 另一台电脑/);
