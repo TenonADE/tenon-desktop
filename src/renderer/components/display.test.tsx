@@ -109,13 +109,13 @@ it("形状只改变文字和内置图标的底，无背景仅对内置图标生�
   expect(renderToStaticMarkup(<AvatarFace {...props} icon={icon} />)).toContain("<polygon");
   expect(renderToStaticMarkup(<AvatarFace {...props} />)).toContain("clip-path:polygon");
   expect(renderToStaticMarkup(<AvatarFace {...props} avatar={{ type: "text", text: "田" }} />)).toContain("clip-path:polygon");
-  const bareIcon = renderToStaticMarkup(<AvatarFace {...props} avatarShape="none" icon={icon} />);
+  const bareIcon = renderToStaticMarkup(<AvatarFace {...props} avatarNoBackground icon={icon} />);
   expect(bareIcon).not.toContain("<svg");
   expect(bareIcon).toContain("size-[88%]");
-  expect(renderToStaticMarkup(<AvatarFace {...props} avatarShape="none" />))
-    .toBe(renderToStaticMarkup(<AvatarFace {...props} avatarShape="circle" />));
-  expect(renderToStaticMarkup(<AvatarFace {...props} avatarShape="none" avatar={{ type: "text", text: "田" }} />))
-    .toBe(renderToStaticMarkup(<AvatarFace {...props} avatarShape="circle" avatar={{ type: "text", text: "田" }} />));
+  expect(renderToStaticMarkup(<AvatarFace {...props} avatarNoBackground />))
+    .toBe(renderToStaticMarkup(<AvatarFace {...props} />));
+  expect(renderToStaticMarkup(<AvatarFace {...props} avatarNoBackground avatar={{ type: "text", text: "田" }} />))
+    .toBe(renderToStaticMarkup(<AvatarFace {...props} avatar={{ type: "text", text: "田" }} />));
   for (const face of [
     { icon: { type: "emoji", emoji: "🦊" } },
     { avatar: { type: "image", id: "a" }, image: "data:image/png;base64,AA==" },

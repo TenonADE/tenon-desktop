@@ -57,7 +57,7 @@ const octagonPoints = OCTAGON.join(" ");
 const octagonClip = `polygon(${OCTAGON.map(([x, y]) => `${x}% ${y}%`).join(", ")})`;
 
 // SVG 保留小于一个像素的描边。三种形状的轮廓都向内缩进半个线宽。
-function IconBackground({ shape }: { shape: Exclude<ProjectAvatarShape, "none"> }) {
+function IconBackground({ shape }: { shape: ProjectAvatarShape }) {
   const side = "calc(100% - var(--tn-avatar-outline-width))";
   return (
     <svg className="absolute" viewBox="0 0 100 100" style={{ width: side, height: side }} fill="var(--tn-surface-field)"
@@ -70,16 +70,16 @@ function IconBackground({ shape }: { shape: Exclude<ProjectAvatarShape, "none"> 
 }
 
 /** 项目设置、单行图标和带角标的头像共用。识别出的产品图保留原图轮廓，不额外裁圆角。 */
-export function AvatarFace({ name, color, icon, avatar, avatarShape, image, imageBackground, product, size, style }:
-  Pick<Project, "icon" | "avatar" | "avatarShape" | "imageBackground"> & {
+export function AvatarFace({ name, color, icon, avatar, avatarShape, avatarNoBackground, image, imageBackground, product, size, style }:
+  Pick<Project, "icon" | "avatar" | "avatarShape" | "avatarNoBackground" | "imageBackground"> & {
     name?: string; color: ProjectLetterColor; image?: string; product?: boolean; size: string; style?: CSSProperties;
   }) {
   const picture = avatar?.type === "image" && image;
   const shown = avatar ? undefined : icon;
   const emoji = shown?.type === "emoji" ? shown.emoji : undefined;
   const object = shown?.type === "builtin" ? objectImage(shown.name) : undefined;
-  const shape: ProjectAvatarShape = avatar?.type === "image" || emoji ? "circle"
-    : !object && avatarShape === "none" ? "circle" : avatarShape ?? "circle";
+  const shape = avatar?.type === "image" || emoji ? "circle" : avatarShape ?? "circle";
+  const bare = !!object && !!avatarNoBackground;
   const text = avatar?.type === "text" ? avatar.text : picture || object || emoji ? "" : initials(name ?? "");
   const scale = emoji ? 0.55 : avatar?.type === "text" && /\P{ASCII}/u.test(text) && graphemes(text).length > 1 ? 0.32 : 0.38;
   return (
@@ -96,9 +96,9 @@ export function AvatarFace({ name, color, icon, avatar, avatarShape, image, imag
     >
       {picture ? <img src={picture} alt="" draggable={false} className={cn("size-full", product ? "object-contain" : "object-cover")} />
         : object ? <>
-          {shape !== "none" && <IconBackground shape={shape} />}
+          {!bare && <IconBackground shape={shape} />}
           <img src={object} data-object={shown?.type === "builtin" ? shown.name : undefined}
-            alt="" draggable={false} className={cn("relative object-contain", shape === "none" ? "size-[88%]" : "size-[62%]")} />
+            alt="" draggable={false} className={cn("relative object-contain", bare ? "size-[88%]" : "size-[62%]")} />
         </>
         : emoji ?? (name === undefined ? <ChatCircleIcon weight="fill" className="size-1/2" /> : text)}
     </span>
