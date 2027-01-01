@@ -82,14 +82,14 @@ type Palette = typeof builtinThemes[BuiltinTheme][Tone][Mode];
 export function accentTokens(accent: string, own: Palette, mode: Mode) {
   const raised = own["surface.raised"];
   const dark = mode === "dark";
-  const base = shift(accent, "#000000", (color) => contrast(color, "#ffffff") >= 4.6);
-  const tint = mix(base, raised, dark ? 0.62 : 0.87);
+  const base = shift(accent, "#000000", (color) => contrast(color, "#ffffff") >= 2.2);
+  const tint = mix(base, raised, dark ? 0.74 : 0.89);
   const surfaces = [tint, raised, own["surface.popover"], own["surface.app"], own["surface.field"], own["wall.panel"]];
-  const link = shift(base, dark ? "#ffffff" : "#000000", (color) => surfaces.every((surface) => contrast(color, surface) >= 4.6));
+  const link = shift(base, dark ? "#ffffff" : "#000000", (color) => surfaces.every((surface) => contrast(color, surface) >= 3.8));
   return {
     "accent.default": base,
     "accent.link": link,
-    "accent.vivid": shift(mix(base, "#ffffff", 0.15), "#000000", (color) => contrast(color, "#ffffff") >= 3.1),
+    "accent.vivid": base,
     "accent.tint": tint,
   };
 }
