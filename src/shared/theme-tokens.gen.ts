@@ -3,23 +3,23 @@
 export const themeTokens = {
   "accent.default": {
     "type": "color",
-    "light": "#2372bf",
-    "dark": "#2c77c2"
+    "light": "#3d82ff",
+    "dark": "#3d82ff"
   },
   "accent.link": {
     "type": "color",
-    "light": "#1f5f9f",
-    "dark": "#93c2f7"
+    "light": "#2466e5",
+    "dark": "#78acff"
   },
   "accent.vivid": {
     "type": "color",
-    "light": "#2372bf",
-    "dark": "#2c77c2"
+    "light": "#3d82ff",
+    "dark": "#3d82ff"
   },
   "accent.tint": {
     "type": "color",
-    "light": "#e6eef7",
-    "dark": "#2b3642"
+    "light": "#e3ebfa",
+    "dark": "#2a3c5e"
   },
   "accent.text": {
     "type": "color",
@@ -28,8 +28,8 @@ export const themeTokens = {
   },
   "accent.focus": {
     "type": "color",
-    "light": "#1f5f9f",
-    "dark": "#93c2f7"
+    "light": "#2466e5",
+    "dark": "#78acff"
   },
   "surface.app": {
     "type": "color",
@@ -482,8 +482,8 @@ export const fixedTokens = {
   },
   "status.normal": {
     "type": "color",
-    "light": "#2062a4",
-    "dark": "#93c2f7"
+    "light": "#3d82ff",
+    "dark": "#3d82ff"
   },
   "status.running": {
     "type": "color",
@@ -622,10 +622,10 @@ export const builtinThemes = {
   "plain": {
     "soft": {
       "light": {
-        "accent.default": "#2372bf",
-        "accent.link": "#1f5f9f",
-        "accent.vivid": "#2372bf",
-        "accent.tint": "#e6eef7",
+        "accent.default": "#3d82ff",
+        "accent.link": "#2466e5",
+        "accent.vivid": "#3d82ff",
+        "accent.tint": "#e3ebfa",
         "surface.app": "#e9e9ec",
         "surface.sunken": "#f6f6f8",
         "surface.raised": "#f8f8f9",
@@ -653,10 +653,10 @@ export const builtinThemes = {
         "shade.mine-far": "#1b1b261f"
       },
       "dark": {
-        "accent.default": "#2c77c2",
-        "accent.link": "#93c2f7",
-        "accent.vivid": "#2c77c2",
-        "accent.tint": "#2b3642",
+        "accent.default": "#3d82ff",
+        "accent.link": "#78acff",
+        "accent.vivid": "#3d82ff",
+        "accent.tint": "#2a3c5e",
         "surface.app": "#131315",
         "surface.sunken": "#1f1f22",
         "surface.raised": "#232325",
@@ -686,10 +686,10 @@ export const builtinThemes = {
     },
     "strong": {
       "light": {
-        "accent.default": "#2372bf",
-        "accent.link": "#1d5995",
-        "accent.vivid": "#2372bf",
-        "accent.tint": "#e6eef7",
+        "accent.default": "#3d82ff",
+        "accent.link": "#2466e5",
+        "accent.vivid": "#3d82ff",
+        "accent.tint": "#e2e9f8",
         "surface.app": "#e1e1e5",
         "surface.sunken": "#f6f6f8",
         "surface.raised": "#f6f6f7",
@@ -717,10 +717,10 @@ export const builtinThemes = {
         "shade.mine-far": "#1b1b261f"
       },
       "dark": {
-        "accent.default": "#2c77c2",
-        "accent.link": "#93c2f7",
-        "accent.vivid": "#2c77c2",
-        "accent.tint": "#2b3642",
+        "accent.default": "#3d82ff",
+        "accent.link": "#78acff",
+        "accent.vivid": "#3d82ff",
+        "accent.tint": "#233558",
         "surface.app": "#09090a",
         "surface.sunken": "#18181b",
         "surface.raised": "#1a1a1d",
@@ -752,10 +752,10 @@ export const builtinThemes = {
   "sky": {
     "soft": {
       "light": {
-        "accent.default": "#2372bf",
-        "accent.link": "#2062a4",
-        "accent.vivid": "#2372bf",
-        "accent.tint": "#e2f0ff",
+        "accent.default": "#3d82ff",
+        "accent.link": "#2163e0",
+        "accent.vivid": "#3d82ff",
+        "accent.tint": "#e3ebfb",
         "surface.app": "#e3e9f1",
         "surface.sunken": "#f4f7fa",
         "surface.raised": "#f7f8fb",
@@ -783,10 +783,10 @@ export const builtinThemes = {
         "shade.mine-far": "#47769d28"
       },
       "dark": {
-        "accent.default": "#2c77c2",
-        "accent.link": "#93c2f7",
-        "accent.vivid": "#2c77c2",
-        "accent.tint": "#293f58",
+        "accent.default": "#3d82ff",
+        "accent.link": "#7ab0ff",
+        "accent.vivid": "#3d82ff",
+        "accent.tint": "#273c62",
         "surface.app": "#10151b",
         "surface.sunken": "#20252b",
         "surface.raised": "#1f242b",
@@ -816,10 +816,10 @@ export const builtinThemes = {
     },
     "strong": {
       "light": {
-        "accent.default": "#0071cc",
-        "accent.link": "#035eaa",
-        "accent.vivid": "#0071cc",
-        "accent.tint": "#e1f0ff",
+        "accent.default": "#3d82ff",
+        "accent.link": "#2163e0",
+        "accent.vivid": "#3d82ff",
+        "accent.tint": "#dfeafe",
         "surface.app": "#d7e4fc",
         "surface.sunken": "#f4f7fa",
         "surface.raised": "#f3f7fe",
@@ -847,10 +847,10 @@ export const builtinThemes = {
         "shade.mine-far": "#47769d28"
       },
       "dark": {
-        "accent.default": "#1276ce",
-        "accent.link": "#8bc2ff",
-        "accent.vivid": "#1276ce",
-        "accent.tint": "#253f5c",
+        "accent.default": "#3d82ff",
+        "accent.link": "#7ab0ff",
+        "accent.vivid": "#3d82ff",
+        "accent.tint": "#233c69",
         "surface.app": "#0a142a",
         "surface.sunken": "#1c2530",
         "surface.raised": "#1a2434",
@@ -882,10 +882,10 @@ export const builtinThemes = {
   "mint": {
     "soft": {
       "light": {
-        "accent.default": "#14845e",
-        "accent.link": "#136b4d",
-        "accent.vivid": "#14845e",
-        "accent.tint": "#e3f3eb",
+        "accent.default": "#12b886",
+        "accent.link": "#0a8762",
+        "accent.vivid": "#12b886",
+        "accent.tint": "#def2eb",
         "surface.app": "#e3ebe7",
         "surface.sunken": "#f4f8f6",
         "surface.raised": "#f7f9f8",
@@ -913,10 +913,10 @@ export const builtinThemes = {
         "shade.mine-far": "#42806328"
       },
       "dark": {
-        "accent.default": "#218662",
-        "accent.link": "#93cdb2",
-        "accent.vivid": "#218662",
-        "accent.tint": "#284437",
+        "accent.default": "#17c28f",
+        "accent.link": "#52e0b4",
+        "accent.vivid": "#17c28f",
+        "accent.tint": "#1c4f3e",
         "surface.app": "#101613",
         "surface.sunken": "#1f2623",
         "surface.raised": "#1e2622",
@@ -946,10 +946,10 @@ export const builtinThemes = {
     },
     "strong": {
       "light": {
-        "accent.default": "#00875b",
-        "accent.link": "#006b49",
-        "accent.vivid": "#00875b",
-        "accent.tint": "#e1f4ea",
+        "accent.default": "#12b886",
+        "accent.link": "#0a8762",
+        "accent.vivid": "#12b886",
+        "accent.tint": "#d8f2ea",
         "surface.app": "#d1eae2",
         "surface.sunken": "#f4f8f6",
         "surface.raised": "#f1f9f6",
@@ -977,10 +977,10 @@ export const builtinThemes = {
         "shade.mine-far": "#42806328"
       },
       "dark": {
-        "accent.default": "#00865c",
-        "accent.link": "#8bcfb0",
-        "accent.vivid": "#00865c",
-        "accent.tint": "#244536",
+        "accent.default": "#17c28f",
+        "accent.link": "#52e0b4",
+        "accent.vivid": "#17c28f",
+        "accent.tint": "#16503e",
         "surface.app": "#001a14",
         "surface.sunken": "#1b2822",
         "surface.raised": "#162822",
@@ -1012,10 +1012,10 @@ export const builtinThemes = {
   "amber": {
     "soft": {
       "light": {
-        "accent.default": "#95651c",
-        "accent.link": "#80571a",
-        "accent.vivid": "#95651c",
-        "accent.tint": "#f7ede1",
+        "accent.default": "#f08a18",
+        "accent.link": "#c26100",
+        "accent.vivid": "#f08a18",
+        "accent.tint": "#f8ecde",
         "surface.app": "#ece8e2",
         "surface.sunken": "#f9f6f3",
         "surface.raised": "#f9f8f6",
@@ -1043,10 +1043,10 @@ export const builtinThemes = {
         "shade.mine-far": "#90693b28"
       },
       "dark": {
-        "accent.default": "#996a26",
-        "accent.link": "#d9b78f",
-        "accent.vivid": "#996a26",
-        "accent.tint": "#4a3a26",
+        "accent.default": "#f59424",
+        "accent.link": "#ffb661",
+        "accent.vivid": "#f59424",
+        "accent.tint": "#5d4020",
         "surface.app": "#171410",
         "surface.sunken": "#28241e",
         "surface.raised": "#27231e",
@@ -1076,10 +1076,10 @@ export const builtinThemes = {
     },
     "strong": {
       "light": {
-        "accent.default": "#9b6200",
-        "accent.link": "#815100",
-        "accent.vivid": "#9b6200",
-        "accent.tint": "#f8ecdf",
+        "accent.default": "#f08a18",
+        "accent.link": "#c26100",
+        "accent.vivid": "#f08a18",
+        "accent.tint": "#f9eada",
         "surface.app": "#eee1d2",
         "surface.sunken": "#f9f6f3",
         "surface.raised": "#faf6f2",
@@ -1107,10 +1107,10 @@ export const builtinThemes = {
         "shade.mine-far": "#90693b28"
       },
       "dark": {
-        "accent.default": "#9e6705",
-        "accent.link": "#ddb686",
-        "accent.vivid": "#9e6705",
-        "accent.tint": "#4c3922",
+        "accent.default": "#f59424",
+        "accent.link": "#ffb661",
+        "accent.vivid": "#f59424",
+        "accent.tint": "#60401b",
         "surface.app": "#1e1305",
         "surface.sunken": "#2a231b",
         "surface.raised": "#2b2218",
@@ -1142,10 +1142,10 @@ export const builtinThemes = {
   "lilac": {
     "soft": {
       "light": {
-        "accent.default": "#735eb7",
-        "accent.link": "#63519d",
-        "accent.vivid": "#735eb7",
-        "accent.tint": "#eeecfe",
+        "accent.default": "#8462ff",
+        "accent.link": "#6640e6",
+        "accent.vivid": "#8462ff",
+        "accent.tint": "#ebe8fb",
         "surface.app": "#e8e7f0",
         "surface.sunken": "#f7f6fa",
         "surface.raised": "#f8f8fb",
@@ -1173,10 +1173,10 @@ export const builtinThemes = {
         "shade.mine-far": "#6d6b9f28"
       },
       "dark": {
-        "accent.default": "#7764ba",
-        "accent.link": "#beb4f1",
-        "accent.vivid": "#7764ba",
-        "accent.tint": "#3d3855",
+        "accent.default": "#8c6cff",
+        "accent.link": "#b8a3ff",
+        "accent.vivid": "#8c6cff",
+        "accent.tint": "#3f3661",
         "surface.app": "#15141a",
         "surface.sunken": "#24232a",
         "surface.raised": "#24232a",
@@ -1206,10 +1206,10 @@ export const builtinThemes = {
     },
     "strong": {
       "light": {
-        "accent.default": "#745ac2",
-        "accent.link": "#644ea7",
-        "accent.vivid": "#745ac2",
-        "accent.tint": "#eeebff",
+        "accent.default": "#8462ff",
+        "accent.link": "#6640e6",
+        "accent.vivid": "#8462ff",
+        "accent.tint": "#ebe5fc",
         "surface.app": "#e8def5",
         "surface.sunken": "#f7f6fa",
         "surface.raised": "#f8f5fc",
@@ -1237,10 +1237,10 @@ export const builtinThemes = {
         "shade.mine-far": "#6d6b9f28"
       },
       "dark": {
-        "accent.default": "#785fc5",
-        "accent.link": "#bfb2f9",
-        "accent.vivid": "#785fc5",
-        "accent.tint": "#3e3759",
+        "accent.default": "#8c6cff",
+        "accent.link": "#b8a3ff",
+        "accent.vivid": "#8c6cff",
+        "accent.tint": "#413566",
         "surface.app": "#191024",
         "surface.sunken": "#25232f",
         "surface.raised": "#262130",
@@ -1272,10 +1272,10 @@ export const builtinThemes = {
   "rose": {
     "soft": {
       "light": {
-        "accent.default": "#ae4967",
-        "accent.link": "#953f59",
-        "accent.vivid": "#ae4967",
-        "accent.tint": "#fee8ec",
+        "accent.default": "#f05282",
+        "accent.link": "#cc2d5e",
+        "accent.vivid": "#f05282",
+        "accent.tint": "#f9e6eb",
         "surface.app": "#eee6e8",
         "surface.sunken": "#faf5f6",
         "surface.raised": "#faf8f8",
@@ -1303,10 +1303,10 @@ export const builtinThemes = {
         "shade.mine-far": "#995d6b28"
       },
       "dark": {
-        "accent.default": "#b14f6c",
-        "accent.link": "#eea7b7",
-        "accent.vivid": "#b14f6c",
-        "accent.tint": "#53323a",
+        "accent.default": "#f45c8a",
+        "accent.link": "#ff94b5",
+        "accent.vivid": "#f45c8a",
+        "accent.tint": "#5e303e",
         "surface.app": "#191314",
         "surface.sunken": "#2a2224",
         "surface.raised": "#292123",
@@ -1336,10 +1336,10 @@ export const builtinThemes = {
     },
     "strong": {
       "light": {
-        "accent.default": "#b63f65",
-        "accent.link": "#9c3757",
-        "accent.vivid": "#b63f65",
-        "accent.tint": "#ffe7ec",
+        "accent.default": "#f05282",
+        "accent.link": "#cc2d5e",
+        "accent.vivid": "#f05282",
+        "accent.tint": "#fbe3e8",
         "surface.app": "#f4ddde",
         "surface.sunken": "#faf5f6",
         "surface.raised": "#fcf5f5",
@@ -1367,10 +1367,10 @@ export const builtinThemes = {
         "shade.mine-far": "#995d6b28"
       },
       "dark": {
-        "accent.default": "#b9466a",
-        "accent.link": "#f5a3b6",
-        "accent.vivid": "#b9466a",
-        "accent.tint": "#56303a",
+        "accent.default": "#f45c8a",
+        "accent.link": "#ff94b5",
+        "accent.vivid": "#f45c8a",
+        "accent.tint": "#622f3d",
         "surface.app": "#220f11",
         "surface.sunken": "#2d2123",
         "surface.raised": "#2f1f22",

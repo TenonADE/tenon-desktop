@@ -20,7 +20,7 @@ export function Bar({ ratio, className }: { ratio: number; className?: string })
 
 export function Ring({ ratio }: { ratio: number }) {
   return (
-    <svg viewBox="0 0 14 14" fill="none" strokeWidth="2.4" className="-rotate-90">
+    <svg viewBox="0 0 14 14" fill="none" strokeWidth="2.4" className={cn("-rotate-90", quotaTone(ratio))}>
       <circle cx="7" cy="7" r="5.5" className="stroke-selected" />
       <circle cx="7" cy="7" r="5.5" stroke="currentColor" pathLength="1" strokeDasharray={`${Math.min(1, ratio)} 1`} />
     </svg>

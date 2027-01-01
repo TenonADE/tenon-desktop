@@ -1,9 +1,9 @@
 /* 由 tenon-design 的 tokens/*.json 生成，请勿手改。 */
 :root {
-  --tn-accent-default: #2372bf;
-  --tn-accent-link: #1f5f9f;
-  --tn-accent-vivid: #2372bf;
-  --tn-accent-tint: #e6eef7;
+  --tn-accent-default: #3d82ff;
+  --tn-accent-link: #2466e5;
+  --tn-accent-vivid: #3d82ff;
+  --tn-accent-tint: #e3ebfa;
   --tn-accent-text: #ffffff;
   --tn-surface-app: #e9e9ec;
   --tn-surface-sunken: #f6f6f8;
@@ -103,7 +103,6 @@
   --tn-status-waiting: #943f00; /** 需要你处理：文字 */
   --tn-status-waiting-dot: #f0862a; /** 需要你处理：圆点 */
   --tn-status-caution: #8c6500; /** 额度偏高提醒（>70%） */
-  --tn-status-normal: #2062a4; /** 额度正常（≤70%） */
   --tn-status-running: #2f7ff0; /** 正在跑、未读 */
   --tn-status-tool: #1f9d8a; /** 在等命令或工具的结果 */
   --tn-status-background: #8069dc; /** 后台工作 */
@@ -124,6 +123,7 @@
   --tn-shadow-2: 0px 2px 14px 0px #1020301f;
   --tn-accent-focus: var(--tn-accent-link);
   --tn-border-default: var(--tn-border-subtle);
+  --tn-status-normal: var(--tn-accent-default); /** 额度与上下文正常（≤70%），跟随主题强调色 */
   --tn-status-interrupted: var(--tn-text-tertiary);
   --tn-status-starting: var(--tn-text-disabled);
   --tn-status-unread: var(--tn-status-running);
@@ -224,10 +224,10 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --tn-accent-default: #2c77c2;
-    --tn-accent-link: #93c2f7;
-    --tn-accent-vivid: #2c77c2;
-    --tn-accent-tint: #2b3642;
+    --tn-accent-default: #3d82ff;
+    --tn-accent-link: #78acff;
+    --tn-accent-vivid: #3d82ff;
+    --tn-accent-tint: #2a3c5e;
     --tn-accent-text: #ffffff;
     --tn-surface-app: #131315;
     --tn-surface-sunken: #1f1f22;
@@ -290,7 +290,6 @@
     --tn-status-waiting: #ffa04d;
     --tn-status-waiting-dot: #ff9438;
     --tn-status-caution: #e5b83b;
-    --tn-status-normal: #93c2f7;
     --tn-status-running: #5b9dff;
     --tn-status-tool: #2fb8a3;
     --tn-status-background: #a897f5;
@@ -312,6 +311,7 @@
     --tn-accent-focus: var(--tn-accent-link);
     --tn-wall-input: var(--tn-surface-input);
     --tn-border-default: var(--tn-border-subtle);
+    --tn-status-normal: var(--tn-accent-default);
     --tn-status-interrupted: var(--tn-text-tertiary);
     --tn-status-starting: var(--tn-text-disabled);
     --tn-status-unread: var(--tn-status-running);

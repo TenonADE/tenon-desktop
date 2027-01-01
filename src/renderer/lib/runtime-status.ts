@@ -69,7 +69,7 @@ export function quotaText(window: QuotaWindow, now = Date.now()): string {
   return parts.join(" · ");
 }
 
-/** 额度 3 档颜色：≤70% 正常（固定的蓝色），>70% 且 ≤95% 偏黄，>95% 红色。 */
+/** 额度与上下文 3 档颜色：≤70% 正常（跟随主题强调色），>70% 且 ≤95% 偏黄，>95% 红色。 */
 export function quotaTone(ratio: number): "text-status-normal" | "text-status-caution" | "text-status-error" {
   if (ratio > 0.95) return "text-status-error";
   if (ratio > 0.7) return "text-status-caution";
