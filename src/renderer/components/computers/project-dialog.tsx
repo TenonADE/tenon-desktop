@@ -210,7 +210,7 @@ export function EditProject({ host, project, setup, onDone }: {
                         {candidates?.filter(item => item.icon || item.image).map(item => (
                           <Choice key={item.source} label={labelOf(item)} on={item === selected} onPick={() => change({ kind: "auto", source: item.source })}>
                             <img src={item.image ? imageUrl(item.image.data) : objectImage(item.icon!.name)} data-object={item.icon?.name}
-                              alt="" draggable={false} className={item.image ? "size-8 rounded-[28%]" : "size-7 object-contain"} />
+                              alt="" draggable={false} className={item.image ? "size-8 object-contain" : "size-7 object-contain"} />
                           </Choice>
                         ))}
                         <Choice label={initialsLabel} on={showingLetters || automatic && !canInspect}
@@ -272,7 +272,7 @@ export function EditProject({ host, project, setup, onDone }: {
                   </div>}
                 </div>
                 {canInspect && showShape && (
-                  <ShapePicker value={shape} onChange={next => setEdits(before => ({ ...before, avatarShape: next === savedShape ? undefined : next }))}>
+                  <ShapePicker value={shape} allowNone={current.icon?.type === "builtin"} onChange={next => setEdits(before => ({ ...before, avatarShape: next === savedShape ? undefined : next }))}>
                     {option => <AvatarFace name={shownName} color={color} size="30px" avatarShape={option} {...current} />}
                   </ShapePicker>
                 )}
