@@ -92,20 +92,30 @@ it("旧版电脑在线也不能改", () => {
   expect(displayLocked({ ...local, connection: { status: "reconnecting" }, features: { ...local.features, displaySettings: true } })).toBe("display.offline");
 });
 
-it("图片衬底只在上传的头像上生效，自动识别的产品图标保留原图", () => {
+it("图片衬底只在上传的头像上生效，自动识别的产品图标保留原图且不额外裁圆角", () => {
   const face = (product: boolean) => renderToStaticMarkup(<AvatarFace color="teal" size="30px" image="data:image/png;base64,AA=="
     avatar={{ type: "image", id: "img" }} product={product} imageBackground="dark" />);
   expect(face(false)).toContain("--tn-avatar-image-dark");
+  expect(face(false)).toContain("rounded-full");
   expect(face(true)).not.toContain("--tn-avatar-image-dark");
-  expect(face(true)).toContain("28%");
+  expect(face(true)).not.toContain("28%");
+  expect(face(true)).not.toContain("rounded-full");
+  expect(face(true)).toContain("object-contain");
 });
 
-it("形状只改变文字和内置图标的底，上传图片、产品图标和旧表情沿用自己的外观", () => {
+it("形状只改变文字和内置图标的底，无背景仅对内置图标生效，上传图片、产品图标和旧表情沿用自己的外观", () => {
   const props = { name: "Tenon", color: "teal", size: "30px", avatarShape: "octagon" } as const;
   const icon = { type: "builtin", name: "folder" } as const;
   expect(renderToStaticMarkup(<AvatarFace {...props} icon={icon} />)).toContain("<polygon");
   expect(renderToStaticMarkup(<AvatarFace {...props} />)).toContain("clip-path:polygon");
   expect(renderToStaticMarkup(<AvatarFace {...props} avatar={{ type: "text", text: "田" }} />)).toContain("clip-path:polygon");
+  const bareIcon = renderToStaticMarkup(<AvatarFace {...props} avatarNoBackground icon={icon} />);
+  expect(bareIcon).not.toContain("<svg");
+  expect(bareIcon).toContain("size-[88%]");
+  expect(renderToStaticMarkup(<AvatarFace {...props} avatarNoBackground />))
+    .toBe(renderToStaticMarkup(<AvatarFace {...props} />));
+  expect(renderToStaticMarkup(<AvatarFace {...props} avatarNoBackground avatar={{ type: "text", text: "田" }} />))
+    .toBe(renderToStaticMarkup(<AvatarFace {...props} avatar={{ type: "text", text: "田" }} />));
   for (const face of [
     { icon: { type: "emoji", emoji: "🦊" } },
     { avatar: { type: "image", id: "a" }, image: "data:image/png;base64,AA==" },

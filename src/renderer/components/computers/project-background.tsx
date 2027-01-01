@@ -7,16 +7,22 @@ import { AVATAR_COLORS, avatarGradient, previewFill } from "@/lib/project-avatar
 const section = "mt-3 border-t border-line-subtle pt-3";
 const focus = "rounded-full outline-offset-2 outline-focus focus-visible:outline-2";
 
-export function ShapePicker({ value, onChange, children }: {
-  value: ProjectAvatarShape; onChange(shape: ProjectAvatarShape): void; children(shape: ProjectAvatarShape): ReactNode;
+export type ShapeOption = ProjectAvatarShape | "none";
+
+export function ShapePicker({ value, allowNone = false, onChange, children }: {
+  value: ShapeOption; allowNone?: boolean; onChange(shape: ShapeOption): void; children(shape: ShapeOption): ReactNode;
 }) {
   const t = useT();
+  const options: readonly ShapeOption[] = allowNone
+    ? ["circle", "roundedSquare", "octagon", "none"]
+    : ["circle", "roundedSquare", "octagon"];
   return (
     <div role="group" aria-label={t("project.shape")} className={`${section} flex items-center gap-3`}>
       <span className="shrink-0 font-semibold">{t("project.shape")}</span>
-      <div className="grid flex-1 grid-cols-3 gap-2">
-        {(["circle", "roundedSquare", "octagon"] as const).map(shape => (
-          <button key={shape} type="button" aria-pressed={value === shape} onClick={() => onChange(shape)}
+      <div className={`grid flex-1 gap-2 ${allowNone ? "grid-cols-4" : "grid-cols-3"}`}>
+        {options.map(shape => (
+          <button key={shape} type="button" aria-pressed={value === shape}
+            onClick={() => { if (value !== shape) onChange(shape); }}
             className="flex min-h-12 items-center justify-center gap-1.5 rounded-md bg-sunken px-1 py-1 text-meta outline-none enabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus aria-pressed:bg-selected aria-pressed:font-semibold aria-pressed:text-link aria-pressed:inset-ring-2 aria-pressed:inset-ring-link">
             {children(shape)}
             <span>{t(`project.shape.${shape}`)}</span>

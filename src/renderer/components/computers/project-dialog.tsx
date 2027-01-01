@@ -57,7 +57,7 @@ export function EditProject({ host, project, setup, onDone }: {
 }) {
   const t = useT();
   // 只记改过的项，没改的随其他端的修改更新。
-  const [edits, setEdits] = useState<{ name?: string; look?: Look } & Pick<ProjectSettings, "avatarShape" | "letterColor">>({});
+  const [edits, setEdits] = useState<{ name?: string; look?: Look } & Pick<ProjectSettings, "avatarShape" | "avatarNoBackground" | "letterColor">>({});
   const [choosing, setChoosing] = useState(true);
   const [tab, setTab] = useState<Panel>();
   const [candidates, setCandidates] = useState(setup?.preview.candidates);
@@ -81,6 +81,8 @@ export function EditProject({ host, project, setup, onDone }: {
   const preview = usePhotoPreview(upload);
   const savedShape = project.avatarShape ?? "circle";
   const shape = edits.avatarShape ?? savedShape;
+  const savedNoBackground = !!project.avatarNoBackground;
+  const noBackground = edits.avatarNoBackground ?? savedNoBackground;
   const automaticColor = avatarColor(project.path);
   const letterColor = edits.letterColor === undefined ? project.letterColor : edits.letterColor ?? undefined;
   const color = letterColor ?? automaticColor;
@@ -154,6 +156,7 @@ export function EditProject({ host, project, setup, onDone }: {
         ...(edits.name !== undefined && name.trim() !== project.name && { name: name.trim() || null }),
         ...await avatarChange(),
         ...(shape !== savedShape && { avatarShape: shape }),
+        ...(noBackground !== savedNoBackground && { avatarNoBackground: noBackground }),
         ...(edits.letterColor !== undefined && letterColor !== project.letterColor && { letterColor: edits.letterColor }),
         ...(!setup && edits.look && original && canInspect && { expectedAvatarId: original.id }),
       };
@@ -180,7 +183,7 @@ export function EditProject({ host, project, setup, onDone }: {
                 type="button" aria-label={t("project.avatar")} title={t("project.avatar")} aria-expanded={choosing} onClick={() => setChoosing(!choosing)}
                 className="group relative shrink-0 rounded-lg outline-offset-2 outline-focus focus-visible:outline-2"
               >
-                <AvatarFace name={shownName} color={color} product={automatic} avatarShape={shape} size="64px" {...current} />
+                <AvatarFace name={shownName} color={color} product={automatic} avatarShape={shape} avatarNoBackground={noBackground} size="64px" {...current} />
                 <span aria-hidden className="absolute -right-1 -bottom-1 grid size-icon-nav place-items-center rounded-full border border-line-strong bg-raised text-fg-muted group-enabled:group-hover:text-fg">
                   <PencilSimpleIcon className="size-2.5" />
                 </span>
@@ -210,7 +213,7 @@ export function EditProject({ host, project, setup, onDone }: {
                         {candidates?.filter(item => item.icon || item.image).map(item => (
                           <Choice key={item.source} label={labelOf(item)} on={item === selected} onPick={() => change({ kind: "auto", source: item.source })}>
                             <img src={item.image ? imageUrl(item.image.data) : objectImage(item.icon!.name)} data-object={item.icon?.name}
-                              alt="" draggable={false} className={item.image ? "size-8 rounded-[28%]" : "size-7 object-contain"} />
+                              alt="" draggable={false} className={item.image ? "size-8 object-contain" : "size-7 object-contain"} />
                           </Choice>
                         ))}
                         <Choice label={initialsLabel} on={showingLetters || automatic && !canInspect}
@@ -271,11 +274,26 @@ export function EditProject({ host, project, setup, onDone }: {
                     )}
                   </div>}
                 </div>
-                {canInspect && showShape && (
-                  <ShapePicker value={shape} onChange={next => setEdits(before => ({ ...before, avatarShape: next === savedShape ? undefined : next }))}>
-                    {option => <AvatarFace name={shownName} color={color} size="30px" avatarShape={option} {...current} />}
-                  </ShapePicker>
-                )}
+                {canInspect && showShape && (() => {
+                  const allowNone = current.icon?.type === "builtin" && !!host.features.avatarNoBackground;
+                  return (
+                    <ShapePicker
+                      value={allowNone && noBackground ? "none" : shape}
+                      allowNone={allowNone}
+                      onChange={next => setEdits(before => next === "none"
+                        ? { ...before, avatarNoBackground: savedNoBackground ? undefined : true }
+                        : {
+                            ...before,
+                            avatarShape: next === savedShape ? undefined : next,
+                            // 仅在图标页签切换回有底形状时关闭无背景；文字页签不改无背景设置。
+                            ...(allowNone && { avatarNoBackground: !savedNoBackground ? undefined : false }),
+                          })}
+                    >
+                      {option => <AvatarFace name={shownName} color={color} size="30px"
+                        avatarShape={option === "none" ? shape : option} avatarNoBackground={option === "none"} {...current} />}
+                    </ShapePicker>
+                  );
+                })()}
                 {canInspect && showColors && (
                   <LetterBackground value={letterColor} automatic={automaticColor}
                     onChange={next => setEdits(before => ({ ...before, letterColor: next }))} />

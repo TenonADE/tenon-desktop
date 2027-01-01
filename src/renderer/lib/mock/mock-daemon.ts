@@ -1142,6 +1142,9 @@ export class MockDaemon {
     }
     if (this.options.features?.projectSetup) {
       if (change.avatarShape) look.avatarShape = change.avatarShape;
+      if (this.options.features?.avatarNoBackground && change.avatarNoBackground !== undefined) {
+        look.avatarNoBackground = change.avatarNoBackground || undefined;
+      }
       if (change.letterColor !== undefined) look.letterColor = change.letterColor ?? undefined;
       if (change.imageBackground !== undefined || icon || avatar !== undefined || change.avatarSource) {
         look.imageBackground = change.imageBackground ?? undefined;

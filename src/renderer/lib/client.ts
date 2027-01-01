@@ -56,7 +56,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   sessionWorktree: true,
   peerBinding: true, remoteDelegation: true, delegationSync: true, remoteAttention: true, plugins: true,
   remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionImport: true,
-  attachments: true, artifactFiles: true, unifiedWorkbench: true, resourceAccess: true, sessionImages: true, sessionManagement: true, readSync: true, lanControl: true, projectDirectories: true, projectSetup: true, assistSettings: true, inputSuggestions: true,
+  attachments: true, artifactFiles: true, unifiedWorkbench: true, resourceAccess: true, sessionImages: true, sessionManagement: true, readSync: true, lanControl: true, projectDirectories: true, projectSetup: true, avatarNoBackground: true, assistSettings: true, inputSuggestions: true,
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, questionCards: true, steerReferences: true,
@@ -370,6 +370,9 @@ export class ProtocolClient {
       (!this.features.sessionImages && command.type === "ReadSessionImage") ||
       (!this.features.attachments && (command.type === "UploadAttachment" || command.type === "ReadAttachment" ||
         ((command.type === "SendTurn" || command.type === "SteerTurn") && command.attachments))) ||
+      ((!this.features.avatarNoBackground || !this.features.projectSetup || !this.features.projectDirectories || !this.features.projectAvatars || !this.features.displaySettings) &&
+        (command.type === "AddProject" && command.settings?.avatarNoBackground !== undefined ||
+         command.type === "UpdateProject" && command.avatarNoBackground !== undefined)) ||
       ((!this.features.projectSetup || !this.features.projectDirectories || !this.features.projectAvatars || !this.features.displaySettings) &&
         (command.type === "PreviewProject" || command.type === "CreateDirectory" ||
          command.type === "AddProject" && command.settings || command.type === "UpdateProject" &&

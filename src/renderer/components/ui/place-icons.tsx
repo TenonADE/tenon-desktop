@@ -69,9 +69,9 @@ function IconBackground({ shape }: { shape: ProjectAvatarShape }) {
   );
 }
 
-/** 项目设置、单行图标和带角标的头像共用。识别出的产品图保留圆角方形，不套圆底。 */
-export function AvatarFace({ name, color, icon, avatar, avatarShape, image, imageBackground, product, size, style }:
-  Pick<Project, "icon" | "avatar" | "avatarShape" | "imageBackground"> & {
+/** 项目设置、单行图标和带角标的头像共用。识别出的产品图保留原图轮廓，不额外裁圆角。 */
+export function AvatarFace({ name, color, icon, avatar, avatarShape, avatarNoBackground, image, imageBackground, product, size, style }:
+  Pick<Project, "icon" | "avatar" | "avatarShape" | "avatarNoBackground" | "imageBackground"> & {
     name?: string; color: ProjectLetterColor; image?: string; product?: boolean; size: string; style?: CSSProperties;
   }) {
   const picture = avatar?.type === "image" && image;
@@ -79,25 +79,26 @@ export function AvatarFace({ name, color, icon, avatar, avatarShape, image, imag
   const emoji = shown?.type === "emoji" ? shown.emoji : undefined;
   const object = shown?.type === "builtin" ? objectImage(shown.name) : undefined;
   const shape = avatar?.type === "image" || emoji ? "circle" : avatarShape ?? "circle";
+  const bare = !!object && !!avatarNoBackground;
   const text = avatar?.type === "text" ? avatar.text : picture || object || emoji ? "" : initials(name ?? "");
   const scale = emoji ? 0.55 : avatar?.type === "text" && /\P{ASCII}/u.test(text) && graphemes(text).length > 1 ? 0.32 : 0.38;
   return (
     <span
       aria-hidden data-color={color}
       className={cn("relative flex shrink-0 items-center justify-center overflow-hidden leading-none font-semibold whitespace-nowrap text-white",
-        !object && (picture && product ? "rounded-[28%]" : shape === "roundedSquare" ? "rounded-[20.5%]" : shape === "circle" && "rounded-full"))}
+        !object && !(picture && product) && (shape === "roundedSquare" ? "rounded-[20.5%]" : shape === "circle" && "rounded-full"))}
       style={{
         width: size, height: size, fontSize: `calc(${size} * ${scale})`,
-        clipPath: !object && shape === "octagon" ? octagonClip : undefined,
+        clipPath: !object && !(picture && product) && shape === "octagon" ? octagonClip : undefined,
         background: picture ? imageFill(product ? undefined : imageBackground) : object ? undefined
           : emoji ? `var(--tn-avatar-${color}-tint)` : avatarGradient(color), ...style,
       }}
     >
-      {picture ? <img src={picture} alt="" draggable={false} className="size-full object-cover" />
+      {picture ? <img src={picture} alt="" draggable={false} className={cn("size-full", product ? "object-contain" : "object-cover")} />
         : object ? <>
-          <IconBackground shape={shape} />
+          {!bare && <IconBackground shape={shape} />}
           <img src={object} data-object={shown?.type === "builtin" ? shown.name : undefined}
-            alt="" draggable={false} className="relative size-[62%] object-contain" />
+            alt="" draggable={false} className={cn("relative object-contain", bare ? "size-[88%]" : "size-[62%]")} />
         </>
         : emoji ?? (name === undefined ? <ChatCircleIcon weight="fill" className="size-1/2" /> : text)}
     </span>

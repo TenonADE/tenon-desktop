@@ -16,7 +16,7 @@ export function ProjectMark({ project, image, harness = "", size, dimAgent }: { 
     <span aria-hidden data-badged={!!harness} className="relative block shrink-0" style={{ width: size, height: size }}>
       <AvatarFace
         name={own?.name} color={own ? own.letterColor ?? avatarColor(own.path) : "slate"} icon={own?.icon} avatar={own?.avatar}
-        image={image} avatarShape={own?.avatarShape} product={!!own?.avatarSource} imageBackground={own?.imageBackground} size={size}
+        image={image} avatarShape={own?.avatarShape} avatarNoBackground={own?.avatarNoBackground} product={!!own?.avatarSource} imageBackground={own?.imageBackground} size={size}
         style={harness ? { maskImage: `radial-gradient(circle at ${center}, transparent calc(${size} * 0.22), black calc(${size} * 0.22 + 0.5px))` } : undefined}
       />
       {harness && (
