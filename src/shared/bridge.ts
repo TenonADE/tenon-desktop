@@ -64,6 +64,8 @@ export const Channels = {
   panelAsset: "desktop:panel:asset",
   artifactEscape: "desktop:artifact:escape",
   artifactAsset: "desktop:artifact:asset",
+  capturePreview: "desktop:artifact:preview",
+  cancelPreview: "desktop:artifact:cancel-preview",
 } as const;
 
 /** 面板网页的地址是 tenon-panel://<每次打开随机的 ID>/<插件目录内的路径>。 */
@@ -284,6 +286,8 @@ export interface DesktopBridge {
   sendFeedbackFile(id: string, fileId: string, data: Uint8Array, progress: (percent: number) => void): Promise<FeedbackResult>;
   /** 主进程加载面板网页时，由 load 取文件内容。远端插件的文件也经同一条加密连接读取。 */
   servePanels(load: (mount: string, path: string) => Promise<Uint8Array<ArrayBuffer>>): void;
+  capturePreview(url: string, width: number, height: number): Promise<Uint8Array<ArrayBuffer> | null>;
+  cancelPreview(url: string): void;
   onArtifactEscape(listener: () => void): () => void;
   serveArtifacts(load: (openId: string, path: string) => Promise<ArtifactAsset | null>): void;
 }

@@ -6,8 +6,8 @@ import { basename, join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 
 const showMessageBox = vi.hoisted(() => vi.fn<(...args: unknown[]) => Promise<{ response: number }>>());
-const mainWindow = vi.hoisted(() => ({}));
-vi.mock("electron", () => ({ app: { isPackaged: true, getPath: () => process.env.TENON_HOME }, BrowserWindow: { getAllWindows: () => [mainWindow] }, dialog: { showMessageBox } }));
+const mainWindow = vi.hoisted(() => ({ webContents: { isOffscreen: () => false } }));
+vi.mock("electron", () => ({ app: { isPackaged: true, getPath: () => process.env.TENON_HOME }, BrowserWindow: { getAllWindows: () => [{ webContents: { isOffscreen: () => true } }, mainWindow] }, dialog: { showMessageBox } }));
 const { daemonUpdating, installRuntime } = await import("./local-daemon");
 
 const roots: string[] = [];

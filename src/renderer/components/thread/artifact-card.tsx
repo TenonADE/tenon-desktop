@@ -1,5 +1,6 @@
 import type { ArtifactItem } from "@tenonade/protocol";
 import { useEffect, useRef, useState } from "react";
+import { ArtifactPreview } from "@/components/panels/artifact-preview";
 import { ArtifactFrame } from "@/components/panels/artifact-panel";
 import { ArrowUpRightIcon } from "@/components/ui/icons.gen";
 import { useT } from "@/i18n";
@@ -33,7 +34,9 @@ export function Thumbnail({ hostId, item, compact }: {
   return (
     <div inert ref={box} className="pointer-events-none overflow-hidden bg-field" style={{ height, maskImage: "linear-gradient(black 76%, transparent)" }}>
       {active && scale > 0 && <div className="origin-top-left" style={{ width, height: height / scale, transform: "scale(" + scale + ")" }}>
-        <ArtifactFrame source="artifact" preview hostId={hostId} artifactId={item.artifactId} artifactVersion={item.version} entryPath={item.entry} title={item.title} />
+        {compact
+          ? <ArtifactPreview hostId={hostId} artifactId={item.artifactId} version={item.version} path={item.entry} width={width} height={Math.ceil(height / scale)} />
+          : <ArtifactFrame source="artifact" preview hostId={hostId} artifactId={item.artifactId} artifactVersion={item.version} entryPath={item.entry} title={item.title} />}
       </div>}
     </div>
   );

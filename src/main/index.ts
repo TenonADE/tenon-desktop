@@ -1,6 +1,7 @@
 import { mkdirSync, statSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { artifactName } from "./artifact-name";
+import { cancelPreview, capturePreview } from "./artifact-preview";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -77,7 +78,9 @@ if (!app.requestSingleInstanceLock()) {
   // 主动显隐后直接同步，窗口事件和重载覆盖系统操作与页面重新连接。
   const syncVisibility = () => {
     if (!mainWindow || mainWindow.webContents.isDestroyed()) return;
-    mainWindow.webContents.send(Channels.windowVisible, mainWindow.isVisible() && !mainWindow.isMinimized());
+    const visible = mainWindow.isVisible() && !mainWindow.isMinimized();
+    if (!visible) cancelPreview();
+    mainWindow.webContents.send(Channels.windowVisible, visible);
   };
 
   const createWindow = () => {
@@ -108,7 +111,9 @@ if (!app.requestSingleInstanceLock()) {
         window.webContents.send(Channels.artifactEscape);
       }
     });
+    window.webContents.on("did-navigate", () => cancelPreview());
     window.webContents.on("render-process-gone", (_event, { reason, exitCode }) => {
+      cancelPreview();
       logs.dailyEvent("Renderer gone", { reason, exitCode });
     });
     window.once("ready-to-show", async () => {
@@ -148,6 +153,7 @@ if (!app.requestSingleInstanceLock()) {
       syncVisibility();
     });
     window.on("closed", () => {
+      cancelPreview();
       if (mainWindow === window) mainWindow = null;
     });
     loadRenderer(window);
@@ -267,6 +273,13 @@ if (!app.requestSingleInstanceLock()) {
     function hosts() {
       return directory ??= new HostDirectory(app.getPath("userData"));
     }
+    ipcMain.handle(Channels.capturePreview, (event, url: string, width: number, height: number) => {
+      const window = checkSender(event);
+      return window.isVisible() && !window.isMinimized() ? capturePreview(url, width, height) : null;
+    });
+    ipcMain.on(Channels.cancelPreview, (event, url: string) => {
+      if (fromWindow(event)) cancelPreview(url);
+    });
     ipcMain.on(Channels.badge, (event, count: number | null) => {
       if (!fromWindow(event)) return;
       notifications = count !== null;

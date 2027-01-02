@@ -129,13 +129,16 @@ async function tenon(cli: Cli, ...args: string[]): Promise<unknown> {
   return JSON.parse(stdout);
 }
 
+// 预览用的离屏窗口不能承载系统对话框。
+const dialogWindow = () => BrowserWindow.getAllWindows().find(window => !window.webContents.isOffscreen());
+
 /** 会打断正在进行的任务时先问用户，默认按钮不打断。 */
 async function confirmInterrupt(message: MessageKey, detail: MessageKey, cancel: MessageKey, proceed: MessageKey): Promise<boolean> {
   const options: MessageBoxOptions = {
     type: "question", message: t(message), detail: t(detail), buttons: [t(cancel), t(proceed)], defaultId: 0, cancelId: 0,
   };
   // 没有父窗口的提示会在 macOS 上卡住主线程，新窗口报不了就绪，也收不到退出信号。
-  const [window] = BrowserWindow.getAllWindows();
+  const window = dialogWindow();
   const { response } = await (window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options));
   return response === 1;
 }
@@ -211,7 +214,7 @@ async function prepareCli(): Promise<Cli> {
     const old = installedCli(root, previous);
     await ensureRunning(old).catch(() => { throw error; });
     // 不等用户关掉提示，界面先连上旧版。没有父窗口的提示会在 macOS 上卡住主线程，所以挂到主窗口；窗口已关就不提示。
-    const [window] = BrowserWindow.getAllWindows();
+    const window = dialogWindow();
     if (window) void dialog.showMessageBox(window, {
       type: "error", message: t("main.replaceFailedTitle"), detail: t("main.replaceFailedDetail", { error: (error as Error).message }),
     });
