@@ -26,6 +26,6 @@ export function askStatus(state: AppState, sessionId: string, itemId: string, in
   if (status.type === "skipped") return status;
   const sent = cardSent?.find(({ card, text }) => answers(card, text));
   if (sent) return { type: "sending", values: readAnswer(asks[index]!, sent.text)! };
-  if (!session || session.readOnly || session.parentSessionId || session.delegatedFrom || session.archived) return { type: "view" };
+  if (!session || session.readOnly || session.parentSessionId || session.topicOf || session.delegatedFrom || session.archived) return { type: "view" };
   return { type: item.status === "running" && activeTurnId === item.turnId ? "writing" : "open" };
 }

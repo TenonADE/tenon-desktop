@@ -1942,6 +1942,12 @@ function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: un
   const unanswered = !!item.answers && ["NotPending", "NotFound", "InvalidArguments"].includes(code ?? "");
   if ((item.direct && !busy) || code === "AttachmentNotFound" || code === "TooLarge" || uncertain || unanswered) {
     updateOutbox(id, ({ items }) => ({ items: items.filter((entry) => entry.id !== item.id), paused: true }));
+    // 回复卡还留着填写的内容。送达不明时由用户核对后在卡片上重试，不并入输入框草稿。
+    if (item.card) {
+      if (uncertain) toastError(t("error.steerUnconfirmed"), t("question.unconfirmed"), reason);
+      else toastError(t("error.send"), reason);
+      return;
+    }
     // 拒绝可能早于卡片更新，也可能晚于下一张卡。旧卡的文字直接退回正文。
     const written = code === "NotPending" && batchText(item.answers);
     // 等结果时又改过选择的，以新的为准。

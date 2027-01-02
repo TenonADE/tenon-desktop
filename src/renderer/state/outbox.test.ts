@@ -1494,6 +1494,20 @@ describe("回复里的选择和表单", () => {
     expect(queue()).toEqual([]);
   });
 
+  it("卡片插话送达不明时保留卡片填写，不改草稿也不自动重发", async () => {
+    await setup(true, { SteerTurn: () => { throw commandError("SteerUnconfirmed", "Missing confirmation"); } });
+    const itemId = await show();
+    const key = askKey(id, itemId, 0);
+    useAskDrafts.setState({ [key]: ["先改手机"] });
+    setInput(id, { text: "写到一半", mentions: [] });
+    sendCard(id, itemId, answer);
+    await until(() => queue().length === 0);
+    await idle();
+    expect(input()?.text).toBe("写到一半");
+    expect(useAskDrafts.getState()[key]).toEqual(["先改手机"]);
+    expect(said()).toEqual(["第一句"]);
+  });
+
   it("不能插话时排队，从队列移除后又能答", async () => {
     await setup(false);
     const itemId = await show();
@@ -1544,7 +1558,7 @@ describe("回复里的选择和表单", () => {
     selectSession(null);
     selectSession(id);
     expect(useAskDrafts.getState()[askKey(id, itemId, 0)]).toEqual(["先改桌面"]);
-    for (const change of [{ readOnly: true }, { archived: true }, { delegatedFrom: { sessionId: "a", delegationId: "d" } }, { parentSessionId: "a" }]) {
+    for (const change of [{ readOnly: true }, { archived: true }, { topicOf: "a" }, { delegatedFrom: { sessionId: "a", delegationId: "d" } }, { parentSessionId: "a" }]) {
       const { session } = slice();
       updateSlice(id, now => ({ ...now, session: { ...session!, ...change } }));
       expect(status(itemId)).toEqual({ type: "view" });
