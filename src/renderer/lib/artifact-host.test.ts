@@ -1,7 +1,7 @@
 import type { ArtifactFileData, ReadArtifactFile } from "@tenonade/protocol";
 import { afterEach, expect, it, vi } from "vitest";
 import { connections, type Connection } from "../state/connections";
-import { loadArtifactFile, readArtifactEntry, mountArtifact, unmountArtifact } from "./artifact-host";
+import { loadArtifactFile, readArtifactEntry, mountArtifact, setArtifactActive, unmountArtifact } from "./artifact-host";
 import { CHUNK } from "./attachments";
 import { RequestError } from "./client";
 
@@ -109,4 +109,30 @@ it("只为已发布的 HTML 插入低优先级主题，保留文档模式、页�
   expect(text(await readArtifactEntry(page.openId, entryPath))).toBe(html);
   expect(text(await loadArtifactFile(file.openId, entryPath))).toBe(html);
   expect(text(await loadArtifactFile(page.openId, "other.txt"))).toBe(html);
+});
+
+it("隐藏画布后停止取文件，最后一个预览释放才取消共享读取，恢复后重新加载", async () => {
+  connections.set("remote", { client: { request } } as unknown as Connection);
+  const source = { source: "artifact", hostId: "remote", artifactId: "canvas", artifactVersion: 1, entryPath: "canvas.json" } as const;
+  const a = mountArtifact(source).openId, b = mountArtifact(source).openId;
+  ids.push(a, b);
+  request.mockResolvedValue(chunk("page"));
+  const file = await loadArtifactFile(a, "page.html");
+  const signal = request.mock.calls[0]![2]!;
+  setArtifactActive(a, false);
+  expect(await loadArtifactFile(a, "page.html")).toBeNull();
+  expect(await loadArtifactFile(b, "page.html")).toBe(file);
+  expect(signal.aborted).toBe(false);
+  setArtifactActive(b, false);
+  expect(signal.aborted).toBe(true);
+  setArtifactActive(a, true);
+  const pending = loadArtifactFile(a, "page.html");
+  setArtifactActive(a, false);
+  setArtifactActive(a, true);
+  const restored = loadArtifactFile(a, "page.html");
+  expect(await pending).toBeNull();
+  expect(await restored).toEqual(file);
+  // 旧请求的取消回调不能清掉恢复后同路径的新缓存。
+  expect(await loadArtifactFile(a, "page.html")).toBe(await restored);
+  expect(request).toHaveBeenCalledTimes(3);
 });

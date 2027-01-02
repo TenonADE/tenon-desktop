@@ -1,8 +1,10 @@
 import type { CanvasLayout, CanvasPage } from "@tenonade/protocol";
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { ArrowLeftIcon, ArrowsInSimpleIcon, ArrowsOutSimpleIcon } from "@/components/ui/icons.gen";
 import { useT } from "@/i18n";
+import { setArtifactActive } from "@/lib/artifact-host";
+import { useWindowVisible } from "@/lib/preview-pool";
 import { arrangePages, fitPages, visiblePages, zoomAt, type View } from "@/lib/canvas-view";
 
 // 短暂掠过的页面不启动。只要还在前六张里，平移、缩放和排序都不会重建 iframe。
@@ -15,8 +17,8 @@ function Preview({ children }: { children: ReactNode }) {
   return ready ? children : null;
 }
 
-export function ArtifactCanvas({ layout, renderPage }: {
-  layout: CanvasLayout; renderPage: (page: CanvasPage, preview: boolean) => ReactNode;
+export function ArtifactCanvas({ openId, layout, renderPage }: {
+  openId: string; layout: CanvasLayout; renderPage: (page: CanvasPage, preview: boolean) => ReactNode;
 }) {
   const t = useT();
   const root = useRef<HTMLDivElement>(null);
@@ -34,7 +36,10 @@ export function ArtifactCanvas({ layout, renderPage }: {
     return () => observer.disconnect();
   }, []);
 
-  const visible = selected ? [] : visiblePages(pages, view, size);
+  const shown = useWindowVisible();
+  const active = shown || !!selected;
+  useLayoutEffect(() => setArtifactActive(openId, active), [openId, active]);
+  const visible = shown && !selected ? visiblePages(pages, view, size) : [];
 
   const wheel = useEffectEvent((event: WheelEvent) => {
     event.preventDefault();

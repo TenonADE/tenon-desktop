@@ -12,6 +12,7 @@ export const Channels = {
   notify: "desktop:notifications:show",
   notificationClick: "desktop:notifications:open",
   badge: "desktop:notifications:badge",
+  windowVisible: "desktop:window:visible",
   log: "desktop:logs:record",
   logStatus: "desktop:logs:status",
   logStopped: "desktop:logs:stopped",
@@ -224,6 +225,7 @@ export interface SessionNotification {
 
 export interface DesktopBridge {
   cache(request: CacheRequest): Promise<string | undefined>;
+  onWindowVisibility(listener: (visible: boolean) => void): void;
   notify(notice: SessionNotification): void;
   onNotificationClick(listener: (sessionId: string, hostId: string) => void): void;
   /** null 关闭通知，0 只清空角标，仍然接收通知。 */

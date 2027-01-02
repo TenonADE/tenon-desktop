@@ -39,6 +39,9 @@ async function withProgress<T>(fileId: string, progress: (percent: number) => vo
 const bridge: DesktopBridge = {
   platform: process.platform,
   cache: request => ipcRenderer.invoke(Channels.cache, request),
+  onWindowVisibility: listener => {
+    ipcRenderer.on(Channels.windowVisible, (_event, visible: boolean) => listener(visible));
+  },
   notify: notice => ipcRenderer.send(Channels.notify, notice),
   onNotificationClick: listener => {
     ipcRenderer.on(Channels.notificationClick, (_event, sessionId: string, hostId: string) => listener(sessionId, hostId));

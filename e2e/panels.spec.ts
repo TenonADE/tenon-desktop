@@ -451,6 +451,34 @@ test("远端面板 · 从已配对的电脑读取网页，断线后自动恢复�
   });
 });
 
+test("工作台弹窗暂停缩略图，关窗后卸载画布全览，重新激活时按层恢复", async () => {
+  await withDesktop("mock", async (start, _home, electron) => {
+    const page = await start();
+    await page.getByRole("button", { name: "插件", exact: true }).click();
+    await page.getByRole("listitem", { name: "插件 工作台" }).getByRole("checkbox").check();
+    await page.getByRole("button", { name: "工作台", exact: true }).click();
+    const cards = page.locator("article iframe[inert]");
+    await expect(cards.first()).toBeAttached();
+    await page.getByRole("button", { name: "连接状态的四种样子", exact: true }).click();
+    const canvas = page.getByRole("dialog").locator("iframe[inert]");
+    await expect(canvas).toHaveCount(4);
+    await expect(cards).toHaveCount(0);
+
+    // macOS 开启通知时，关窗保留渲染进程。真实的显隐事件未必成对到达。
+    if (process.platform === "darwin") {
+      await page.evaluate(() => window.tenon!.setBadge(0));
+      await electron().evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+      await expect(canvas).toHaveCount(0);
+      await electron().evaluate(({ app }) => app.emit("activate"));
+      await expect(canvas).toHaveCount(4);
+      await expect(cards).toHaveCount(0);
+    }
+    await expect(page.frameLocator('iframe[title="直连 · 连接质量"]').locator("h1")).toHaveText("连接稳定");
+    await page.getByRole("dialog").getByRole("button", { name: "关闭", exact: true }).click();
+    await expect(cards.first()).toBeAttached();
+  });
+});
+
 test("tenon-artifact · 回复和面板打开离线 HTML，允许内联脚本和相对资源，隔离宿主与网络", async () => {
   await withDesktop("artifact-sandbox", async (start, home) => {
     const project = prepare(home);

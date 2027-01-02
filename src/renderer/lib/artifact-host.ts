@@ -17,7 +17,7 @@ interface Cache {
   users: number;
 }
 
-type Mount = Artifact & { cache: Cache; key?: string };
+type Mount = Artifact & { cache?: Cache; key?: string };
 
 // 同台电脑的同一不可变版本在缩略图和右栏间共享。最后一个视图关闭时释放。
 const snapshots = new Map<string, Cache>();
@@ -26,10 +26,8 @@ const mounts = new Map<string, Mount>();
 export function mountArtifact(artifact: Artifact) {
   const openId = crypto.randomUUID();
   const key = artifact.source === "artifact" ? JSON.stringify([artifact.hostId, artifact.artifactId, artifact.artifactVersion]) : undefined;
-  const cache = (key && snapshots.get(key)) || { files: new Map(), controller: new AbortController(), users: 0 };
-  cache.users++;
-  if (key) snapshots.set(key, cache);
-  mounts.set(openId, { ...artifact, key, cache });
+  mounts.set(openId, { ...artifact, key });
+  setArtifactActive(openId, true);
   return { openId, url: artifactUrl(openId, artifact.entryPath) };
 }
 
@@ -38,12 +36,26 @@ export function artifactUrl(openId: string, entryPath: string) {
   return `${ARTIFACT_SCHEME}://local/${openId}/${path}`;
 }
 
-export function unmountArtifact(openId: string): void {
+/** 画布全览休眠时保留打开 ID 和视图位置，释放页面文件，不影响仍在交互的同版视图。 */
+export function setArtifactActive(openId: string, active: boolean) {
   const mount = mounts.get(openId);
-  if (mount && --mount.cache.users === 0) {
-    mount.cache.controller.abort();
-    if (mount.key) snapshots.delete(mount.key);
+  if (!mount) return;
+  if (active && !mount.cache) {
+    const cache = (mount.key && snapshots.get(mount.key)) || { files: new Map(), controller: new AbortController(), users: 0 };
+    cache.users++;
+    if (mount.key) snapshots.set(mount.key, cache);
+    mount.cache = cache;
+  } else if (!active && mount.cache) {
+    if (--mount.cache.users === 0) {
+      mount.cache.controller.abort();
+      if (mount.key) snapshots.delete(mount.key);
+    }
+    mount.cache = undefined;
   }
+}
+
+export function unmountArtifact(openId: string): void {
+  setArtifactActive(openId, false);
   mounts.delete(openId);
 }
 
@@ -86,17 +98,18 @@ export function validArtifactPath(path: string): boolean {
 /** 首次打开时保留错误原因，供卡片和面板提示。 */
 export async function readArtifactEntry(openId: string, path: string): Promise<ArtifactAsset | null> {
   const mount = mounts.get(openId);
-  if (!mount || !validArtifactPath(path)) return null;
-  const cached = mount.cache.files.get(path);
+  if (!mount?.cache || !validArtifactPath(path)) return null;
+  const { cache } = mount;
+  const cached = cache.files.get(path);
   if (cached) return cached;
   const command: ReadArtifactFile = mount.source === "artifact"
     ? { type: "ReadArtifactFile", source: "artifact", artifactId: mount.artifactId, artifactVersion: mount.artifactVersion, path }
     : { type: "ReadArtifactFile", source: "file", sessionId: mount.sessionId, projectId: mount.projectId, path };
-  const pending = readChunks(mount.hostId, command, mount.cache.controller.signal).catch(error => {
-    mount.cache.files.delete(path);
+  const pending = readChunks(mount.hostId, command, cache.controller.signal).catch(error => {
+    cache.files.delete(path);
     throw error;
   });
-  mount.cache.files.set(path, pending);
+  cache.files.set(path, pending);
   return pending;
 }
 
