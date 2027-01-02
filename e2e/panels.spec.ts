@@ -451,17 +451,23 @@ test("远端面板 · 从已配对的电脑读取网页，断线后自动恢复�
   });
 });
 
-test("工作台弹窗暂停缩略图，关窗后卸载画布全览，重新激活时按层恢复", async () => {
+test("工作台弹窗暂停缩略图，画布用静态预览，关窗后按层恢复，点开才交互", async () => {
   await withDesktop("mock", async (start, _home, electron) => {
     const page = await start();
     await page.getByRole("button", { name: "插件", exact: true }).click();
     await page.getByRole("listitem", { name: "插件 工作台" }).getByRole("checkbox").check();
     await page.getByRole("button", { name: "工作台", exact: true }).click();
-    const cards = page.locator("article iframe[inert]");
-    await expect(cards.first()).toBeAttached();
+    const images = 'img[src^="blob:"]';
+    const cards = page.locator("article").locator(images);
+    await expect(cards).toHaveCount(3);
+    await expect(page.locator("article iframe")).toHaveCount(0);
     await page.getByRole("button", { name: "连接状态的四种样子", exact: true }).click();
-    const canvas = page.getByRole("dialog").locator("iframe[inert]");
+    const dialog = page.getByRole("dialog");
+    const canvas = dialog.locator(images);
     await expect(canvas).toHaveCount(4);
+    await expect(dialog.locator("iframe")).toHaveCount(0);
+    await expect.poll(() => electron().evaluate(({ webContents }) =>
+      webContents.getAllWebContents().some(contents => contents.isOffscreen()))).toBe(false);
     await expect(cards).toHaveCount(0);
 
     // macOS 开启通知时，关窗保留渲染进程。真实的显隐事件未必成对到达。
@@ -473,9 +479,14 @@ test("工作台弹窗暂停缩略图，关窗后卸载画布全览，重新激�
       await expect(canvas).toHaveCount(4);
       await expect(cards).toHaveCount(0);
     }
+    await expect.poll(() => canvas.evaluateAll(nodes => nodes.every(node => (node as HTMLImageElement).naturalWidth > 0))).toBe(true);
+    await dialog.getByRole("button", { name: "直连 · 连接质量", exact: true }).click();
     await expect(page.frameLocator('iframe[title="直连 · 连接质量"]').locator("h1")).toHaveText("连接稳定");
-    await page.getByRole("dialog").getByRole("button", { name: "关闭", exact: true }).click();
-    await expect(cards.first()).toBeAttached();
+    await expect(canvas).toHaveCount(0);
+    await dialog.getByRole("button", { name: "返回画布", exact: true }).click();
+    await expect(canvas).toHaveCount(4);
+    await dialog.getByRole("button", { name: "关闭", exact: true }).click();
+    await expect(cards).toHaveCount(3);
   });
 });
 
@@ -514,6 +525,24 @@ test("tenon-artifact · 回复和面板打开离线 HTML，允许内联脚本和
       const inner = await frame(page);
       const original = inner.url();
       expect(original).toMatch(/^tenon-artifact:\/\/local\/[^/]+\/web\/index\.html$/);
+      // 离屏缩略图也只能取产物 URL，且网页保持无来源、无宿主接口、禁止联网。
+      writeFileSync(join(dir, "preview.html"), `<!doctype html><body><script>
+        if (origin === "null" && !("tenon" in window) && !("tenonPanel" in window)) document.body.style.background = "lime";
+        fetch("http://127.0.0.1:${ports.tcp}/").catch(() => {});
+        const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:127.0.0.1:${ports.udp}" }] });
+        pc.createDataChannel("test");
+        void pc.setLocalDescription();
+      </script>`);
+      const preview = await page.evaluate(async src => {
+        const png = await window.tenon!.capturePreview(src, 320, 180);
+        if (!png) return null;
+        const image = await createImageBitmap(new Blob([png], { type: "image/png" }));
+        const ctx = document.createElement("canvas").getContext("2d")!;
+        ctx.drawImage(image, 0, 0);
+        return [...ctx.getImageData(10, 10, 1, 1).data];
+      }, new URL("preview.html", original).href);
+      expect(preview).toEqual([0, 255, 0, 255]);
+      expect(await page.evaluate(() => window.tenon!.capturePreview("file:///index.html", 320, 180))).toBeNull();
       const result = await inner.evaluate(async port => {
         const failed = async (run: () => unknown) => {
           try { await run(); return false; } catch { return true; }

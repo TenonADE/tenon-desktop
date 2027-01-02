@@ -104,6 +104,8 @@ const bridge: DesktopBridge = {
       void load(mount, path).catch(() => null).then((data) => ipcRenderer.send(Channels.panelAsset, requestId, data));
     });
   },
+  capturePreview: (url, width, height) => ipcRenderer.invoke(Channels.capturePreview, url, width, height),
+  cancelPreview: url => ipcRenderer.send(Channels.cancelPreview, url),
   onArtifactEscape: listener => {
     const receive = () => listener();
     ipcRenderer.on(Channels.artifactEscape, receive);

@@ -14,8 +14,7 @@ import { Select } from "@/components/ui/select";
 import { useT } from "@/i18n";
 import { ArtifactCanvas } from "./artifact-canvas";
 import { artifactUrl, readChunks, webLink, mountArtifact, readArtifactEntry, unmountArtifact, type Artifact } from "@/lib/artifact-host";
-import { pageTheme } from "@/lib/artifact-theme";
-import { useTheme } from "@/theme";
+import { ArtifactPreview, useArtifactTheme } from "./artifact-preview";
 import { RequestError } from "@/lib/client";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
@@ -31,19 +30,7 @@ export function ArtifactFrame(props: Artifact & { title: string; preview?: boole
   const { hostId, entryPath, title, preview } = props;
   const { artifactId, artifactVersion } = props.source === "artifact" ? props : {};
   const { sessionId, projectId } = props.source === "file" ? props : {};
-  const [css, setCss] = useState(() => artifactId ? pageTheme() : undefined);
-  useEffect(() => {
-    if (!artifactId) return;
-    const sync = () => setCss(pageTheme());
-    const scheme = matchMedia("(prefers-color-scheme: dark)");
-    scheme.addEventListener("change", sync);
-    const unsubscribe = useTheme.subscribe(sync);
-    sync();
-    return () => {
-      scheme.removeEventListener("change", sync);
-      unsubscribe();
-    };
-  }, [artifactId]);
+  const css = useArtifactTheme(artifactId);
   const [entry, setEntry] = useState<{ openId: string; url: string; layout?: CanvasLayout }>();
   const [failure, setFailure] = useState<"artifacts.forbidden" | "artifacts.failed" | "panels.artifactFailed">();
   useEffect(() => {
@@ -71,8 +58,9 @@ export function ArtifactFrame(props: Artifact & { title: string; preview?: boole
   }, [hostId, artifactId, artifactVersion, sessionId, projectId, entryPath, css]);
   if (failure) return <PanelNote title={t(failure)} />;
   if (!entry) return <PanelNote title={t("panels.starting")} icon={<Spinner />} />;
-  if (entry.layout) return <ArtifactCanvas openId={entry.openId} layout={entry.layout} renderPage={(page, inert) =>
-    <ArtifactIframe title={page.title} src={artifactUrl(entry.openId, page.path)} preview={inert} />} />;
+  if (entry.layout && props.source === "artifact") return <ArtifactCanvas openId={entry.openId} layout={entry.layout} renderPage={(page, inert) =>
+    inert ? <ArtifactPreview hostId={hostId} artifactId={props.artifactId} version={props.artifactVersion} path={page.path} width={page.width} height={page.height} />
+      : <ArtifactIframe title={page.title} src={artifactUrl(entry.openId, page.path)} />} />;
   return <ArtifactIframe title={title} src={entry.url} preview={preview} />;
 }
 

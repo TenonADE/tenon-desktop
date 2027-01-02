@@ -7,22 +7,12 @@ import { setArtifactActive } from "@/lib/artifact-host";
 import { useWindowVisible } from "@/lib/preview-pool";
 import { arrangePages, fitPages, visiblePages, zoomAt, type View } from "@/lib/canvas-view";
 
-// 短暂掠过的页面不启动。只要还在前六张里，平移、缩放和排序都不会重建 iframe。
-function Preview({ children }: { children: ReactNode }) {
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setReady(true), 100);
-    return () => clearTimeout(timer);
-  }, []);
-  return ready ? children : null;
-}
-
 export function ArtifactCanvas({ openId, layout, renderPage }: {
-  openId: string; layout: CanvasLayout; renderPage: (page: CanvasPage, preview: boolean) => ReactNode;
+  openId: string; layout: CanvasLayout; renderPage: (page: Required<CanvasPage>, preview: boolean) => ReactNode;
 }) {
   const t = useT();
   const root = useRef<HTMLDivElement>(null);
-  const [selected, select] = useState<CanvasPage>();
+  const [selected, select] = useState<Required<CanvasPage>>();
   const pages = useMemo(() => arrangePages(layout), [layout]);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [manual, move] = useState<View>();
@@ -37,7 +27,8 @@ export function ArtifactCanvas({ openId, layout, renderPage }: {
   }, []);
 
   const shown = useWindowVisible();
-  const active = shown || !!selected;
+  // 全览只留布局，制图各用一次性打开 ID。进入交互后才持有页面文件。
+  const active = !!selected;
   useLayoutEffect(() => setArtifactActive(openId, active), [openId, active]);
   const visible = shown && !selected ? visiblePages(pages, view, size) : [];
 
@@ -111,7 +102,7 @@ export function ArtifactCanvas({ openId, layout, renderPage }: {
             style={{ left: view.x + x * view.scale, top: view.y + y * view.scale, width: width * view.scale, height: height * view.scale }}>
             {loaded ? <div className="pointer-events-none origin-top-left overflow-hidden rounded-sm"
               style={{ width, height, transform: `scale(${view.scale})` }}>
-              <Preview>{renderPage(page, true)}</Preview>
+              {renderPage(page, true)}
             </div> : <div className="grid size-full place-items-center overflow-hidden text-meta text-fg-muted">
               <span className="max-w-full truncate px-2">{title}</span>
             </div>}

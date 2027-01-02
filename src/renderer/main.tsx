@@ -10,6 +10,7 @@ import { loadOnboarding } from "./state/onboarding";
 import { useShell } from "./state/shell";
 import { loadPanelFile } from "./lib/panel-host";
 import { loadArtifactFile } from "./lib/artifact-host";
+import { clearPreviewImages } from "./lib/preview-image";
 import { previews, useWindowVisible } from "./lib/preview-pool";
 import { openSession, retryClients, startClients } from "./state/actions";
 import { connections } from "./state/connections";
@@ -37,7 +38,10 @@ window.tenon?.onWindowVisibility(visible => {
   if (visible) {
     resumeThumbnails?.();
     resumeThumbnails = undefined;
-  } else resumeThumbnails ??= previews.pause();
+  } else {
+    resumeThumbnails ??= previews.pause();
+    clearPreviewImages();
+  }
 });
 window.tenon?.servePanels(loadPanelFile);
 window.tenon?.serveArtifacts(loadArtifactFile);
