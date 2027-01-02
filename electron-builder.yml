@@ -8,6 +8,11 @@ files:
   - package.json
 asar: true
 afterSign: scripts/windows-files.mjs
+artifactBuildCompleted: scripts/compress-dmg.mjs
+dmg:
+  # 在钩子里压缩一次。更新仅使用 ZIP，不生成与最终 DMG 不符的差分信息。
+  format: UDRO
+  writeUpdateInfo: false
 # daemon 用 Electron 自带的 Node 运行，放在 asar 外面。node_modules 要单独列出，否则会被默认规则排除。
 extraResources:
   - from: dist/daemon
