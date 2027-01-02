@@ -654,6 +654,7 @@ async function loadSessions(c: ProtocolClient): Promise<void> {
   const removed = prior.sessionOrder.filter(id => prior.sessions[id]?.hostId === c.hostId && !listed.has(id));
   saveSessions(c.hostId, sessions, "list");
   updateHost(c.hostId, { catalog: "current", activities: Object.fromEntries(activities.map(a => [a.sessionId, a])) });
+  if (prior.hosts[c.hostId]?.catalog !== "current") globalThis.window?.tenon?.subscribed?.(c.hostId);
   if (prior.hosts[c.hostId]?.catalog === "cached" && removed.length) {
     // 离线期间归档或删除的对话不能靠旧目录重新订阅。
     if (prior.selectedId && removed.includes(prior.selectedId)) selectSession(null);

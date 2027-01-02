@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
-export const useWindowVisible = create(() => true);
+// 隐藏唤醒的窗口也可能获得 DOM 焦点。等主进程确认可见后，才算用户正在阅读。
+export const useWindowVisible = create<boolean>(() => !globalThis.window?.tenon);
 export const PREVIEW_LIMIT = 3;
 
 /** 仅缩略图共享。离开视口仍保活，需要腾位置时优先淘汰已滚走的。 */

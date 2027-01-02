@@ -263,6 +263,11 @@ export class ProtocolClient {
     this.dialers = new Map(this.routes.map((route) => [route, { attempt: 0, available: true }]));
   }
 
+  /** 窗口交接不能打断还在等待结果的操作。 */
+  get pendingRequests(): boolean {
+    return [...this.links].some(link => link.pending.size > 0);
+  }
+
   /** 暂存上传只属于当前链路，即使以同一种方式重连也要重新上传。 */
   get connectionToken(): object | undefined {
     return this.link;

@@ -133,6 +133,12 @@ export async function pairHost(contents: WebContents, hosts: HostDirectory, link
   }
 }
 
+export async function connectLink(hosts: () => HostDirectory, hostId: string, route: Route, signal: AbortSignal) {
+  return hostId === LOCAL_HOST
+    ? localLink(await connectDaemon())
+    : isWsl(hostId) ? localLink(await openWsl(hostId)) : await hosts().connect(hostId, route, signal);
+}
+
 export async function openTransport(
   contents: WebContents, hosts: () => HostDirectory, hostId: string, requestId: string, route: Route,
 ): Promise<TransportOpenResult> {
@@ -155,9 +161,7 @@ export async function openTransport(
   // 更新可能在拨号期间开始或刚好结束，前后各看一次。
   const updating = hostId === LOCAL_HOST && daemonUpdating();
   try {
-    link = hostId === LOCAL_HOST
-      ? localLink(await connectDaemon())
-      : isWsl(hostId) ? localLink(await openWsl(hostId)) : await hosts().connect(hostId, route, abort.signal);
+    link = await connectLink(hosts, hostId, route, abort.signal);
     if (!link) {
       close(t("main.connectFailed"));
       return { ok: false, error: t("main.connectFailed"), failure: "unavailable" };

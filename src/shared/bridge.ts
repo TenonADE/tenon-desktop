@@ -4,6 +4,7 @@ import type { RendererLog } from "./logging";
 import type { UpdateChannel } from "./version";
 import type { LanguagePreference, LanguageState } from "./i18n";
 import type { ThemePreference } from "./theme";
+import type { WatchHost } from "./notification-monitor";
 
 // 主进程、preload、渲染层共用的通道名和桥接类型。
 // 系统能力的通道一律按 `desktop:<域>:<动作>` 命名；业务消息不走这里，走 MessagePort。
@@ -13,6 +14,10 @@ export const Channels = {
   notificationClick: "desktop:notifications:open",
   badge: "desktop:notifications:badge",
   windowVisible: "desktop:window:visible",
+  sleep: "desktop:window:sleep",
+  prepareSleep: "desktop:window:prepare",
+  resume: "desktop:window:resume",
+  subscribed: "desktop:window:subscribed",
   log: "desktop:logs:record",
   logStatus: "desktop:logs:status",
   logStopped: "desktop:logs:stopped",
@@ -219,6 +224,7 @@ export type FeedbackResult = { ok: true } | { ok: false; reason: FeedbackFailure
 export type CompressResult = Uint8Array | "large" | "failed";
 
 export interface SessionNotification {
+  seq: number;
   hostId: string;
   sessionId: string;
   title: string;
@@ -227,6 +233,11 @@ export interface SessionNotification {
 
 export interface DesktopBridge {
   cache(request: CacheRequest): Promise<string | undefined>;
+  onSleep(listener: (generation: number) => void): void;
+  prepareSleep(generation: number, hosts: WatchHost[]): Promise<boolean>;
+  sleep(generation: number, state?: string): void;
+  resume(): Promise<string | undefined>;
+  subscribed(hostId: string): void;
   onWindowVisibility(listener: (visible: boolean) => void): void;
   notify(notice: SessionNotification): void;
   onNotificationClick(listener: (sessionId: string, hostId: string) => void): void;

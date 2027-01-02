@@ -13,6 +13,7 @@ import {
   decideApproval, loadEarlier, openDelegatedFrom, openDelegation, openPeerSession, openSession, pairHost, removeHost, renameSession, revokeTrustedClient, sendInput,
   removePartner, savePartner, selectSession, setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setRelay, setUnattended, startClients, stopClients, updateDisplay, watchPluginView, watchSession,
 } from "./actions";
+import { startMonitor } from "./notification-monitor";
 import { selectedChat } from "./subagents";
 import { useShell } from "./shell";
 import { viewKey } from "./connections";
@@ -171,6 +172,80 @@ it("直连只读摘要，100 个空闲任务不订阅。追平前就结束的任
   remote.endTurn(instant, remote.startTurn(instant, "完成").turn.id, "completed");
   await vi.waitFor(() => expect(notify).toHaveBeenCalledWith(expect.objectContaining({ sessionId: instant })));
   expect(notify).toHaveBeenCalledTimes(2);
+});
+
+function watchInBackground(a: MockDaemon, b?: MockDaemon, queued: string[] = []) {
+  const notify = vi.fn<DesktopBridge["notify"]>();
+  const badge = vi.fn<(count: number) => void>();
+  const wake = vi.fn<() => void>();
+  const clients = new Map([[LOCAL_HOST, a], ...(b ? [[B, b] as const] : [])]);
+  const monitor = startMonitor(Array.from(clients.keys(), id => ({
+    id, name: id, shown: id === LOCAL_HOST, agents: [], readSeq: {}, queued: id === LOCAL_HOST ? queued : [],
+  })), {
+    language: { preference: "zh", locale: "zh" }, notify, badge, wake, forget: vi.fn<(hostId: string, deleted?: string[]) => void>(),
+    open: async (id, route, onLine, onClose) => route === "direct" ? clients.get(id)!.open({ onLine, onClose }, route) : undefined,
+    routes: () => false, failure: () => undefined,
+  });
+  onTestFinished(() => monitor.stop());
+  return { monitor, notify, badge, wake };
+}
+
+it("关窗接管只订阅目录，重连不补弹，隐藏电脑的提醒不占角标", async () => {
+  const a = machine("A", "claude", {}, overview);
+  const b = machine("B", "codex", {}, overview);
+  const id = a.createSession("p", "r", { title: "本机任务" }).id;
+  const other = b.createSession("p", "r", { title: "另一台" }).id;
+  a.startRun(id);
+  b.startRun(other);
+  a.endTurn(id, a.startTurn(id, "已结束").turn.id, "completed");
+  const { monitor, notify, badge } = watchInBackground(a, b);
+  expect(await monitor.ready).toBe(true);
+  expect(monitor.activate()).toBe(true);
+  expect(requests(a, "GetSnapshot")).toEqual([]);
+  expect(requests(a, "Subscribe")).toEqual([]);
+  expect(notify).not.toHaveBeenCalled();
+  b.endTurn(other, b.startTurn(other, "后台结束").turn.id, "failed");
+  await vi.waitFor(() => expect(notify).toHaveBeenCalledWith(expect.objectContaining({ hostId: B, sessionId: other })));
+  expect(badge).toHaveBeenLastCalledWith(0);
+  a.endTurn(id, a.startTurn(id, "失败").turn.id, "failed");
+  await vi.waitFor(() => expect(badge).toHaveBeenLastCalledWith(1));
+  await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(2));
+  a.dropConnections();
+  await vi.waitFor(() => expect(requests(a, "ListSessions").length).toBeGreaterThan(1));
+  expect(notify).toHaveBeenCalledTimes(2);
+  expect(requests(a, "GetSnapshot")).toEqual([{ type: "GetSnapshot", sessionId: id, limit: 32 }]);
+  expect(requests(a, "Subscribe")).toEqual([]);
+});
+
+it("审批交接期间临时转交给上级，最后只提示一次，关窗订阅不自行发队列", async () => {
+  const a = machine("A", "claude", {}, overview);
+  const id = a.createSession("p", "r", { title: "任务" }).id;
+  a.startRun(id);
+  const turnId = a.startTurn(id, "审批").turn.id;
+  const { monitor, notify, wake } = watchInBackground(a, undefined, [id]);
+  expect(await monitor.ready).toBe(true);
+  expect(monitor.activate()).toBe(true);
+  const approval: ApprovalItem = { type: "approval", id: "a", turnId, parentItemId: "tool", prompt: "确认", status: "pending", options: ["allowOnce"] };
+  a.append(id, { type: "ItemAdded", item: approval });
+  a.append(id, { type: "ItemUpdated", item: { ...approval, reviewingSession: second } });
+  a.append(id, { type: "ItemUpdated", item: approval });
+  await vi.waitFor(() => expect(notify).toHaveBeenCalledOnce());
+  a.append(id, { type: "ItemUpdated", item: { ...approval, status: "expired" } });
+  a.endTurn(id, turnId, "completed");
+  await vi.waitFor(() => expect(wake).toHaveBeenCalledOnce());
+  await monitor.drain();
+  expect(notify).toHaveBeenCalledTimes(2);
+  expect(requests(a, "SendTurn")).toEqual([]);
+});
+
+it("旧后台不能提供活动摘要，或队列已推进时，拒绝交接", async () => {
+  const old = watchInBackground(machine("A", "claude"));
+  expect(await old.monitor.ready).toBe(false);
+  expect(old.monitor.activate()).toBe(false);
+  const idle = watchInBackground(machine("A", "claude", {}, overview), undefined, ["gone"]);
+  expect(await idle.monitor.ready).toBe(false);
+  expect(idle.monitor.activate()).toBe(false);
+  expect(idle.wake).not.toHaveBeenCalled();
 });
 
 function diskBridge() {
@@ -402,14 +477,14 @@ it("通知只发实时结果，重连补齐的历史、前台对话和子任务�
   expect(notify).not.toHaveBeenCalled();
   openSession(first);
   finish(remote, second);
-  await vi.waitFor(() => expect(notify).toHaveBeenCalledWith({ sessionId: second, hostId: B, title: "B", body: "这一轮已完成。" }));
+  await vi.waitFor(() => expect(notify).toHaveBeenCalledWith({ sessionId: second, hostId: B, seq: expect.any(Number), title: "B", body: "这一轮已完成。" }));
   expect(notify).toHaveBeenCalledTimes(1);
   const { turn } = remote.startTurn(second, "结果");
   remote.append(second, { type: "ItemAdded", item: {
     type: "agentMessage", id: "reply", turnId: turn.id, status: "completed", text: "## 已完成\n**12 项**测试通过",
   } });
   remote.endTurn(second, turn.id, "completed");
-  await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith({ sessionId: second, hostId: B, title: "B", body: "已完成 12 项测试通过" }));
+  await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith({ sessionId: second, hostId: B, seq: expect.any(Number), title: "B", body: "已完成 12 项测试通过" }));
 });
 
 it("上级审核转给人只弹一次，提问卡更新和轮次结束不重复弹", async () => {

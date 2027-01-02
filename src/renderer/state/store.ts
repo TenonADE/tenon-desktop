@@ -14,6 +14,7 @@ import { isIncoming, sentAt } from "../lib/group-timeline";
 import { belowBackground, deriveRowStatus, needOf, pendingBatch, rowFacts, waitsForUser, type RowStatus } from "../lib/row-status";
 import { superAgent } from "../lib/plugins";
 import { peerName, type RemotePlace } from "../lib/remote";
+import { useWindowVisible } from "../lib/preview-pool";
 import { failureText } from "../lib/runtime-status";
 import { completeConfig, mergeConfig, modeLabel } from "../lib/session-config";
 import { canJoin, chatPlace, groupNames, type ChatPlace, type GroupName } from "../lib/sidebar-groups";
@@ -279,17 +280,18 @@ export function setLocalRead(hostId: string, id: string, seq: number | undefined
 
 /** 只在可见的消息流末尾记已读。重连追平后再试，撤销改变已读位置本身不触发重发。 */
 export function useReadAtEnd(id: string, atEnd: boolean) {
+  const visible = useWindowVisible();
   const seq = useApp((state) => state.selectedId === id && !state.page && sessionLive(state, id)
     ? state.sessions[id]?.lastTurn?.seq : undefined);
   useEffect(() => {
-    if (!atEnd || seq === undefined) return;
+    if (!visible || !atEnd || seq === undefined) return;
     const read = () => {
       if (document.hasFocus()) void markRead(id);
     };
     read();
     window.addEventListener("focus", read);
     return () => window.removeEventListener("focus", read);
-  }, [id, atEnd, seq]);
+  }, [id, atEnd, seq, visible]);
 }
 
 export async function markRead(id: string): Promise<void> {

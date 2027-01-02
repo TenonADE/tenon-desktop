@@ -1,3 +1,5 @@
+import { WindowSleep } from "./window-sleep";
+import type { WatchHost } from "../shared/notification-monitor";
 import { mkdirSync, statSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { artifactName } from "./artifact-name";
@@ -50,6 +52,9 @@ if (!app.requestSingleInstanceLock()) {
   registerPanelScheme();
   let mainWindow: BrowserWindow | null = null;
   let notifications = false;
+  let sleep: WindowSleep;
+  let bounds: Electron.Rectangle | undefined;
+  const delivered = new Set<string>();
   const notices = new Set<Notification>();
   let directory: HostDirectory | undefined;
   // 未打包时同测试版。
@@ -83,10 +88,11 @@ if (!app.requestSingleInstanceLock()) {
     mainWindow.webContents.send(Channels.windowVisible, visible);
   };
 
-  const createWindow = () => {
+  const createWindow = (quiet = false) => {
     const window = new BrowserWindow({
       width: 1280,
       height: 820,
+      ...bounds,
       minWidth: 760,
       minHeight: 520,
       show: false,
@@ -127,6 +133,11 @@ if (!app.requestSingleInstanceLock()) {
       }
       if (updated) logs.dailyEvent("Update", { action: "app", result: "success" });
       if (window.isDestroyed()) return;
+      if (quiet && !window.isVisible()) {
+        syncVisibility();
+        if (notifications) sleep.close(window);
+        return;
+      }
       if (background) window.showInactive();
       else if (updated && process.platform === "darwin") showWhenActive(window);
       else window.show();
@@ -140,19 +151,22 @@ if (!app.requestSingleInstanceLock()) {
     window.webContents.on("will-navigate", (event, url) => {
       if (url !== window.webContents.getURL()) event.preventDefault();
     });
-    window.on("show", syncVisibility);
+    window.on("show", () => { sleep.cancel(); syncVisibility(); });
     window.on("hide", syncVisibility);
     window.on("minimize", syncVisibility);
     window.on("restore", syncVisibility);
     window.webContents.on("did-finish-load", syncVisibility);
     window.on("close", (event) => {
-      // 保留渲染进程里的对话订阅。退出清理完成后，第二次 app.quit() 要能关掉窗口。
+      // 只有主动关窗才交接。最小化、系统隐藏和关闭模拟界面都不销毁。
       if (process.platform !== "darwin" || !notifications || stopped) return;
       event.preventDefault();
+      bounds = window.getNormalBounds();
       window.hide();
       syncVisibility();
+      if (!mockMode) sleep.close(window);
     });
     window.on("closed", () => {
+      sleep.cancel();
       cancelPreview();
       if (mainWindow === window) mainWindow = null;
     });
@@ -234,6 +248,7 @@ if (!app.requestSingleInstanceLock()) {
 
   const showWindow = () => {
     if (!mainWindow) return createWindow();
+    sleep.cancel();
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
     syncVisibility();
@@ -283,10 +298,16 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.on(Channels.badge, (event, count: number | null) => {
       if (!fromWindow(event)) return;
       notifications = count !== null;
-      app.dock?.setBadge(count ? String(count) : "");
+      if (!notifications || !sleep.resuming) setBadge(count ?? 0);
     });
-    ipcMain.on(Channels.notify, (event, { title, body, sessionId, hostId }: SessionNotification) => {
-      if (!fromWindow(event) || !Notification.isSupported()) return;
+    const setBadge = (count: number) => app.dock?.setBadge(count ? String(count) : "");
+    function showNotice({ title, body, sessionId, hostId, seq }: SessionNotification) {
+      if (!notifications || !Notification.isSupported()) return;
+      // 窗口与后台短暂同时在线。同一件事只展示一次。
+      const key = JSON.stringify([hostId, sessionId, seq]);
+      if (delivered.has(key)) return;
+      delivered.add(key);
+      if (delivered.size > 256) delivered.delete(delivered.values().next().value!);
       const notice = new Notification({ title, body });
       notices.add(notice);
       const release = () => notices.delete(notice);
@@ -301,6 +322,9 @@ if (!app.requestSingleInstanceLock()) {
         else open();
       });
       notice.show();
+    }
+    ipcMain.on(Channels.notify, (event, notice: SessionNotification) => {
+      if (fromWindow(event)) showNotice(notice);
     });
     ipcMain.on(Channels.log, (event, record) => {
       if (fromWindow(event)) logs.renderer(record);
@@ -313,6 +337,25 @@ if (!app.requestSingleInstanceLock()) {
     const listHosts = () => [...hosts().list(), ...wslHosts()];
     const cache = new ContentCache(join(app.getPath("userData"), "content-cache", "v1"),
       resolve(process.env.TENON_HOME || join(homedir(), ".tenon")));
+    sleep = new WindowSleep(hosts, showNotice, setBadge, (hostId, deleted) => {
+      void cache.access(deleted ? { hostId, deleted } : { hostId, forget: true });
+    }, () => {
+      if (!mainWindow && !quitting) createWindow(true);
+    });
+    ipcMain.handle(Channels.prepareSleep, (event, id: number, plan: WatchHost[]) => {
+      const window = checkSender(event);
+      return !mockMode && notifications && sleep.prepare(window, id, plan);
+    });
+    ipcMain.on(Channels.sleep, (event, id: number, saved?: string) => {
+      if (fromWindow(event) && mainWindow) sleep.commit(mainWindow, id, saved);
+    });
+    ipcMain.handle(Channels.resume, event => {
+      checkSender(event);
+      return sleep.resume();
+    });
+    ipcMain.on(Channels.subscribed, (event, hostId: string) => {
+      if (fromWindow(event)) sleep.subscribed(hostId);
+    });
     // pagehide 在 before-quit 之后。窗口全部关闭时，最后一批缓存可能还在写入。
     app.once("will-quit", event => {
       if (!cache.draining) return;
@@ -374,6 +417,7 @@ if (!app.requestSingleInstanceLock()) {
       checkSender(event);
       logs.dailyEvent("Action", { action: "removeHost" });
       if (!removeWsl(id)) hosts().remove(id);
+      if (sleep.resuming) sleep.stop();
       void cache.access({ hostId: id, forget: true });
       closeLinks(t("main.pairFirst"), id);
       event.sender.send(Channels.hostsChanged, listHosts());
@@ -530,6 +574,7 @@ if (!app.requestSingleInstanceLock()) {
     event.preventDefault();
     quitting ??= (async () => {
       if (stopsOnQuit() && !await stopOnQuit(signalled)) return;
+      sleep?.stop();
       closeLinks(t("main.appQuit"));
       await stopInstalls();
       await stopCompress();

@@ -117,7 +117,7 @@ export function PlainQuestion({ item, sessionId }: { item: QuestionItem; session
   };
 
   return (
-    <div className="mt-2">
+    <div data-keep-window={text || selected.length ? "" : undefined} className="mt-2">
       <div className="selectable whitespace-pre-wrap text-fg">{item.prompt}</div>
       {item.options.some(({ description }) => description) ? (
         <div className="mt-2 space-y-0.5">

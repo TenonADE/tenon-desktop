@@ -13,7 +13,7 @@ import { loadArtifactFile } from "./lib/artifact-host";
 import { clearPreviewImages } from "./lib/preview-image";
 import { previews, useWindowVisible } from "./lib/preview-pool";
 import { openSession, retryClients, startClients } from "./state/actions";
-import { connections } from "./state/connections";
+import { restoreWindow, watchClose } from "./state/window-sleep";
 import { flushInputs } from "./state/outbox";
 import { flushChats } from "./state/chat-cache";
 import { startClock } from "./state/reminders";
@@ -43,13 +43,14 @@ window.tenon?.onWindowVisibility(visible => {
     clearPreviewImages();
   }
 });
+if (!mock && window.tenon?.platform === "darwin") watchClose(window.tenon);
 window.tenon?.servePanels(loadPanelFile);
 window.tenon?.serveArtifacts(loadArtifactFile);
 window.tenon?.onNotificationClick((id, hostId) => {
-  if (connections.has(hostId)) return openSession(id, hostId);
+  if (useApp.getState().sessions[id]?.hostId === hostId) return openSession(id, hostId);
   // 关闭窗口后点旧通知，等新窗口载入对应电脑的对话。
   const stop = useApp.subscribe(({ sessions }) => {
-    if (!sessions[id]) return;
+    if (sessions[id]?.hostId !== hostId) return;
     stop();
     openSession(id, hostId);
   });
@@ -76,7 +77,8 @@ useShell.subscribe((next, prev) => {
 
 // 先取到界面语言、外观和要不要显示引导再渲染，避免先闪一下另一种。读不到时直接进主界面。
 const onboarding = mock ? undefined : loadOnboarding(window.tenon!, usedBefore).catch((error) => logException(error, true));
-void Promise.all([loadLanguage(), loadTheme(), onboarding]).then(() => {
+const resuming = !mock && window.tenon?.platform === "darwin" ? window.tenon.resume() : undefined;
+void Promise.all([loadLanguage(), loadTheme(), onboarding, resuming]).then(([, , , saved]) => {
   // 先挂载提示组件，避免启动时恢复草稿的提示早于订阅。
   const root = createRoot(document.getElementById("root")!);
   flushSync(() => root.render(
@@ -91,4 +93,5 @@ void Promise.all([loadLanguage(), loadTheme(), onboarding]).then(() => {
   }
   startClock();
   startClients(mock);
+  restoreWindow(saved);
 });

@@ -123,6 +123,7 @@ function FormRequest({ item, form, sessionId }: { item: QuestionItem; form: McpF
     <>
       <Prompt item={item} />
       <form
+        data-keep-window={Object.keys(draft).length ? "" : undefined}
         className="mt-3 flex flex-col gap-2"
         onSubmit={(event) => {
           event.preventDefault();

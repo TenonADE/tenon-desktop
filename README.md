@@ -448,14 +448,16 @@ TENON_E2E_REAL=1 pnpm e2e   # 再加真实 Claude 和 Codex，需登录两个 CL
 ## 进程结构
 
 - 渲染层开启 sandbox 和 contextIsolation，关闭 nodeIntegration。
-- 主进程为本机 Unix socket 和每条远端安全通道各开一个 `MessageChannelMain`。页面刷新、崩溃或关闭时释放全部连接。移除电脑只取消那台电脑的拨号和连接。
+- 主进程为本机 Unix socket 和每条远端安全通道各开一个 `MessageChannelMain`。页面刷新、崩溃或关闭时释放该页面的连接。移除电脑只取消那台电脑的拨号和连接。
 - 只有主进程访问 Electron `userData` 下的 `client.key` 和 `paired-hosts.json`，文件权限均为 0600。配对后保存电脑 ID、名称、公钥、地址、relay、未完成的关联或地址更新，以及上次登记时本机 daemon 是否支持 `peerRelay`。私钥留在主进程，配对链接和 PSK 不写入信任库。
-- 协议客户端跑在渲染层：握手、按 `requestId` 关联请求、带 cursor 订阅、用 `Credit` 控制背压、断线后按 cursor 重连补推、收到 `SnapshotRequired` 时拉快照。消息类型和解码全部来自 `@tenonade/protocol`。
+- 前台协议客户端跑在渲染层，负责握手、按 `requestId` 关联请求、带 cursor 订阅、用 `Credit` 控制背压、断线后按 cursor 重连补推、收到 `SnapshotRequired` 时拉快照。消息类型和解码全部来自 `@tenonade/protocol`。
 - 系统能力走 `desktop:<域>:<动作>` 通道，常量在 `src/shared/bridge.ts`。
 
 ## 和 daemon 的约定
 
 - 数据目录 `TENON_HOME`，默认 `~/.tenon`；socket 在 `$TENON_HOME/run/daemon.sock`。
+- macOS 开启系统通知后，点关窗先隐藏。主进程按需加载 `src/renderer/state/notification-monitor.ts`，用同一协议客户端接手本机和已配对电脑的列表订阅。全部接通、页面再次确认并刷盘后才销毁窗口。后台用活动摘要刷新 Dock 角标，只为实时提醒按需读取短快照。重开时恢复窗口位置、浏览记录、会话、草稿、回复卡片上的选择和阅读位置，等页面订阅接回后释放后台连接。
+- 等待前一轮结束的队列只交接会话 ID。轮次结束时临时在后台创建不可见窗口，由原发送逻辑追平后用原请求 ID 推进，不抢焦点。未确认的发送、上传、终端、交互网页、手动调整过的画布、正在填写的提问、对话框或不支持摘要的连接会保留隐藏窗口。最小化和系统隐藏不会销毁窗口。未开启通知的关窗行为不变。
 - 本机使用 UTF-8 NDJSON；远端使用 WebSocket 二进制消息和 Noise 加密通道。每帧一条 protocol `Message`，明文上限 1 MiB。连接后先握手（Hello / Welcome / Reject）。
 - 连不上 socket（`ENOENT` 或 `ECONNREFUSED`）时运行 `node <entry> daemon start --detach`，等它退出（daemon 就绪后父进程才退出），再重试连接。daemon 入口依次取：
   1. 环境变量 `TENON_DAEMON_ENTRY`；

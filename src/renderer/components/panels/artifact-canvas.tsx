@@ -72,7 +72,7 @@ export function ArtifactCanvas({ openId, layout, renderPage }: {
   }, [selected]);
 
   const zoom = (factor: number) => move(zoomAt(view, { x: size.width / 2, y: size.height / 2 }, view.scale * factor));
-  return <div ref={root} className="relative flex size-full flex-col overflow-clip bg-sunken">
+  return <div ref={root} data-keep-window={manual || selected ? "" : undefined} className="relative flex size-full flex-col overflow-clip bg-sunken">
     {selected ? <>
       <div className="flex shrink-0 items-center gap-2 border-b border-line-subtle bg-card px-2 py-1 text-meta">
         <Button autoFocus variant="ghost" size="sm" onClick={() => select(undefined)}><ArrowLeftIcon />{t("artifacts.back")}</Button>

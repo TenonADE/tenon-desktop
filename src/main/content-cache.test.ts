@@ -29,6 +29,22 @@ it("各机独立，重启后能读，归档与移除不会被在途写入复活"
   expect(await reopened.access(b)).toBeUndefined();
 });
 
+it("关窗期间永久删除只清对应的正文、角标和阅读位置", async () => {
+  const cache = new ContentCache(await directory(), "/dev");
+  const list = { hostId: "local", entry: "list" } as const;
+  const a = { hostId: "local", entry: { sessionId: "a" } };
+  const b = { hostId: "local", entry: { sessionId: "b" } };
+  await cache.access({ ...list, write: JSON.stringify({
+    sessions: [{ id: "a" }, { id: "b" }], agents: ["a"], activities: { a: 1, b: 2 }, positions: { a: 3, b: 4 },
+  }) });
+  void cache.access({ ...a, write: "first" });
+  void cache.access({ ...b, write: "second" });
+  await cache.access({ hostId: "local", deleted: ["a"] });
+  expect(await cache.access(a)).toBeUndefined();
+  expect(await cache.access(b)).toBe("second");
+  expect(JSON.parse((await cache.access(list))!)).toEqual({ sessions: [{ id: "b" }], agents: [], activities: { b: 2 }, positions: { b: 4 } });
+});
+
 it("正文按总字节数淘汰最久没看的，列表、用量和不同的本机目录独立", async () => {
   const root = await directory();
   const cache = new ContentCache(root, "/one", 6);

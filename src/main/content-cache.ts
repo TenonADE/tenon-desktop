@@ -6,6 +6,8 @@ import { LOCAL_HOST, type CacheRequest } from "../shared/bridge";
 const key = (id: string) => createHash("sha256").update(id).digest("hex");
 const body = (id: string) => key(id) + ".chat";
 
+type Request = CacheRequest | { hostId: string; deleted: string[] };
+
 /** 应用私有、可随时丢弃。所有操作串行，移除电脑和裁剪一定在已提交的写入之后。 */
 export class ContentCache {
   private pending?: Promise<string | undefined>;
@@ -18,7 +20,7 @@ export class ContentCache {
     return this.pending;
   }
 
-  async access(request: CacheRequest) {
+  async access(request: Request) {
     const run = (this.pending ?? Promise.resolve()).then(() => this.apply(request)).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== "ENOENT") console.warn("Content cache unavailable", error.code);
       return undefined;
@@ -46,13 +48,32 @@ export class ContentCache {
     return this.bodies = new Map(entries.sort((a, b) => a.at - b.at).map(({ path, size }) => [path, size]));
   }
 
-  private async apply(request: CacheRequest): Promise<string | undefined> {
+  private async apply(request: Request): Promise<string | undefined> {
     const { hostId } = request;
     const dir = join(this.root, key(hostId === LOCAL_HOST ? "local:" + this.home : hostId));
     if ("forget" in request) {
       await rm(dir, { recursive: true, force: true });
       this.bodies = undefined;
       return;
+    }
+    // 关窗期间收到永久删除。只清掉对应对话，其余会话的离线副本和阅读位置保留。
+    if ("deleted" in request) {
+      const deleted = new Set(request.deleted);
+      for (const id of deleted) {
+        const path = join(dir, body(id));
+        await rm(path, { force: true });
+        this.bodies?.delete(path);
+      }
+      const text = await this.apply({ hostId, entry: "list" });
+      if (!text) return;
+      const list = JSON.parse(text);
+      list.sessions = list.sessions.filter(({ id }: { id: string }) => !deleted.has(id));
+      list.agents = list.agents.filter((id: string) => !deleted.has(id));
+      for (const id of deleted) {
+        delete list.positions[id];
+        delete list.activities?.[id];
+      }
+      return this.apply({ hostId, entry: "list", write: JSON.stringify(list) });
     }
     if ("keep" in request) {
       const keep = new Set(request.keep.map(body));
