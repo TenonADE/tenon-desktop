@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { constants, copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { parseVersion } from "../src/shared/version.ts";
 import { scanRelease } from "./scan-release.mjs";
 import { renderInstaller } from "./render-installer.mjs";
@@ -15,6 +16,8 @@ const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" 
 const run = (cwd, cmd, ...args) => execFileSync(cmd, args, { cwd, stdio: "inherit" });
 const core = ["desktop", "protocol", "daemon"];
 const zip = "Tenon-arm64.zip";
+const patch = "Tenon-arm64-incremental.tgz";
+const modules = "Tenon-arm64-modules.tgz";
 const dmg = "Tenon-arm64.dmg";
 const exe = "Tenon-windows-x64.exe";
 const tgz = "daemon-arm64.tgz";
@@ -73,7 +76,7 @@ async function asset(output, name) {
 async function pack(build, output, version, commits) {
   const app = join(output, "Tenon.app");
   mkdirSync(output, { recursive: true });
-  for (const name of ["manifest.json", "verified.json", zip, dmg, exe, tgz, linuxTgz, installer, apk, "Tenon.app"]) {
+  for (const name of ["manifest.json", "verified.json", zip, patch, modules, dmg, exe, tgz, linuxTgz, installer, apk, "Tenon.app"]) {
     if (existsSync(join(output, name))) throw new Error("输出目录已有 " + name);
   }
   step = "打包 daemon";
@@ -94,6 +97,13 @@ async function pack(build, output, version, commits) {
   run(build, "tar", "-czf", join(output, tgz), "-C", "dist", "daemon");
   const manifest = { version, commits, app: await asset(output, zip), dmg: await asset(output, dmg),
     daemon: { ...await asset(output, tgz), version: runtime } };
+  // 旧 tag 没有组件打包器，仍只生成完整 ZIP。
+  const helper = join(build, "dist/daemon/dist/update/mac-incremental.js");
+  if (existsSync(helper)) {
+    step = "生成 macOS 增量更新包";
+    const { packIncremental } = await import(pathToFileURL(helper).href);
+    manifest.incremental = await packIncremental(output);
+  }
   // 晋级时使用选中 tag 自带的脚本，兼容尚无独立安装器的旧版。
   if (!promote || existsSync(join(build, "scripts/install.sh"))) {
     renderInstaller(build, output, version);
@@ -176,6 +186,13 @@ async function verified(output) {
     }
   }
   const assets = [[zip, manifest.app], [dmg, manifest.dmg], [tgz, manifest.daemon]];
+  if ("incremental" in manifest) {
+    const part = manifest.incremental;
+    if (![part?.appSha256, part?.frameworksSha256, part?.modulesSha256].every(hash => typeof hash === "string" && /^[a-f0-9]{64}$/.test(hash))) {
+      throw new Error("macOS 增量清单无效");
+    }
+    assets.push([patch, part.patch], [modules, part.modules]);
+  } else if ([patch, modules].some(file => existsSync(join(output, file)))) throw new Error("macOS 增量包尚未登记");
   if ("installer" in manifest) assets.push([installer, manifest.installer]);
   else if (existsSync(join(output, installer))) throw new Error(installer + " 尚未登记");
   if ("linuxDaemon" in manifest) {
@@ -399,7 +416,7 @@ async function release(work) {
   const platforms = ["macOS arm64", ...(windows ? ["Windows x64"] : []), ...(android ? ["Android arm64"] : []), ...(linuxDaemon ? ["Linux x64 daemon"] : [])];
   run(output, "gh", "release", "create", tag, "--repo", releases, "--title", version,
     "--notes", platforms.join(", "), ...(parsed.channel === "stable" ? ["--latest"] : ["--prerelease", "--latest=false"]),
-    "manifest.json", dmg, zip, tgz, ...(windows ? [exe] : []), ...(android ? [apk] : []),
+    "manifest.json", dmg, zip, tgz, ...(manifest.incremental ? [patch, modules] : []), ...(windows ? [exe] : []), ...(android ? [apk] : []),
     ...(manifest.installer ? [installer] : []), ...(linuxDaemon ? [linuxTgz] : []));
   rmSync(pending);
 }

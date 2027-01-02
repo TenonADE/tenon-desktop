@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
+import { pathToFileURL } from "node:url";
 import { session } from "electron";
 import { channels, newerThan, parseVersion, type UpdateChannel } from "../shared/version";
 import { t } from "./language";
@@ -16,7 +17,7 @@ const api = "https://api.github.com/repos/TenonADE/tenon-releases/releases";
 interface Asset { url: string; sha256: string }
 interface ManifestAsset { name: string; sha256: string; size: number }
 interface DaemonAsset extends Asset { version: string }
-export interface Release { version: string; app: Asset & { size: number }; daemon: DaemonAsset; linuxDaemon?: DaemonAsset; windowsRuntime?: string }
+export interface Release { version: string; incremental?: unknown; app: Asset & { size: number }; daemon: DaemonAsset; linuxDaemon?: DaemonAsset; windowsRuntime?: string }
 
 async function download(url: string, signal: AbortSignal) {
   // 默认会话为隔离插件禁用了联网。更新使用跟随系统代理的独立内存会话。
@@ -53,7 +54,7 @@ export async function latest(channel: UpdateChannel, base = releases, index = ap
   const response = await download(prefix + "manifest.json", signal);
   const manifest = await response.json() as {
     version: string; app: ManifestAsset; daemon: ManifestAsset & { version: string }; linuxDaemon?: ManifestAsset & { version: string };
-    windows?: ManifestAsset & { runtime: string };
+    windows?: ManifestAsset & { runtime: string }; incremental?: unknown;
   };
   const { daemon, linuxDaemon } = manifest;
   if (linuxDaemon && (!parseVersion(linuxDaemon.version)?.digest || !linuxDaemon.version.startsWith(version + "+"))) throw new Error(t("update.invalid"));
@@ -69,6 +70,7 @@ export async function latest(channel: UpdateChannel, base = releases, index = ap
   }
   return {
     version, app: { ...asset(app, windows ? windowsInstaller : "Tenon-arm64.zip"), size: app.size },
+    ...(!windows && manifest.incremental ? { incremental: manifest.incremental } : {}),
     ...(windows && runtime && { windowsRuntime: runtime }),
     daemon: { ...asset(daemon, "daemon-arm64.tgz"), version: daemon.version },
     ...(linuxDaemon && { linuxDaemon: { ...asset(linuxDaemon, "daemon-linux-x64.tgz"), version: linuxDaemon.version } }),
@@ -106,12 +108,36 @@ export async function downloadApp(asset: Release["app"], file: string, progress:
   if (received !== asset.size || hash.digest("hex") !== asset.sha256) throw new Error(t("update.checksum"));
 }
 
-export async function stageApp(release: Release, dir: string, progress: (percent: number) => void, idleMs?: number) {
-  const zip = join(dir, "app.zip");
-  await downloadApp(release.app, zip, progress, idleMs);
-  const path = join(dir, "Tenon.app");
-  await exec("/usr/bin/ditto", ["-x", "-k", zip, dir]);
+async function verifyApp(path: string, version: string) {
   await exec("/usr/bin/codesign", ["--verify", "--deep", "--strict", path]).catch(() => { throw new Error(t("update.signature")); });
   const pkg = JSON.parse(await readFile(join(path, "Contents/Resources/daemon/package.json"), "utf8"));
-  if (pkg.version !== release.daemon.version) throw new Error(t("update.invalid"));
+  if (pkg.version !== version) throw new Error(t("update.invalid"));
+}
+
+interface Updater {
+  stageIncremental(
+    value: unknown, installed: string, dir: string,
+    download: (asset: ManifestAsset, file: string, offset: number, total: number) => Promise<void>,
+    verify: (path: string) => Promise<void>,
+  ): Promise<boolean>;
+}
+
+export async function stageApp(release: Release, dir: string, progress: (percent: number) => void, idleMs?: number, installed?: string) {
+  const verify = (path: string) => verifyApp(path, release.daemon.version);
+  if (installed && release.incremental) {
+    // 只加载当前 App 随包的模块，组件里的任何代码均不执行。旧版只有全量更新。
+    const helper = process.resourcesPath
+      ? pathToFileURL(join(process.resourcesPath, "daemon/dist/update/mac-incremental.js"))
+      : new URL("../../../daemon/dist/update/mac-incremental.js", import.meta.url);
+    const updater: Updater | undefined = await import(/* @vite-ignore */ helper.href).catch(() => undefined);
+    if (await updater?.stageIncremental(release.incremental, installed, dir, (asset, file, offset, total) => {
+      const url = new URL(asset.name, release.app.url).href;
+      return downloadApp({ url, size: asset.size, sha256: asset.sha256 }, file,
+        percent => progress(Math.floor((offset * 100 + asset.size * percent) / total)), idleMs);
+    }, verify)) return;
+  }
+  const zip = join(dir, "app.zip");
+  await downloadApp(release.app, zip, progress, idleMs);
+  await exec("/usr/bin/ditto", ["-x", "-k", zip, dir]);
+  await verify(join(dir, "Tenon.app"));
 }

@@ -195,6 +195,33 @@ it("插件脏、远端缺 tag、tag 不在 main 或目标 tag 冲突均中止", 
   reject();
 }, 30000);
 
+it("两个 macOS 增量包都纳入验收和上传，损坏时不推送", () => {
+  const { root, calls, output, verify, run } = fixture();
+  expect(run("pack", "alpha", "0.2.0", root, output).status).toBe(0);
+  const file = join(output, "manifest.json");
+  const manifest = JSON.parse(read(file));
+  const sha = createHash("sha256").update("part").digest("hex");
+  const part = (name: string) => {
+    writeFileSync(join(output, name), "part");
+    return { name, size: 4, sha256: sha };
+  };
+  const patch = part("Tenon-arm64-incremental.tgz");
+  const modules = part("Tenon-arm64-modules.tgz");
+  verify();
+  expect(run("publish", output).stderr).toContain("增量包尚未登记");
+  manifest.incremental = { patch, modules, appSha256: sha, frameworksSha256: sha, modulesSha256: sha };
+  writeFileSync(file, JSON.stringify(manifest));
+  verify();
+  for (const asset of [patch, modules]) {
+    writeFileSync(join(output, asset.name), "oops");
+    expect(run("publish", output).stderr).toContain(asset.name + " 与 manifest.json");
+    expect(existsSync(calls)).toBe(false);
+    writeFileSync(join(output, asset.name), "part");
+  }
+  expect(run("publish", output).status).toBe(0);
+  expect(read(calls)).toContain(patch.name + " " + modules.name);
+}, 30_000);
+
 it("内测版只打包一次，中断后复用清单并跳过已推的 tag", () => {
   const { root, calls, output, verify, run } = fixture();
   const wrong = join(root, "wrong-version");

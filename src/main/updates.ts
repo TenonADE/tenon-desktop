@@ -113,7 +113,7 @@ export async function replace(next: Release, installed: string, progress: (perce
   try {
     const stop = await prepareAppUpdate();
     if (!stop) return;
-    await stageApp(next, dir, progress, idleMs);
+    await stageApp(next, dir, progress, idleMs, installed);
     const script = join(dir, "replace.sh");
     await writeFile(script, replaceScript);
     const plist = join(dir, "job.plist");
@@ -134,7 +134,7 @@ export function showWhenActive(window: BrowserWindow) {
   else app.once("did-become-active", () => window.show());
 }
 
-const stageFiles = ["app.zip", "Tenon.app", "replace.sh", "job.plist", "ready", "previous", "failed", "previous.app", "failed.app"];
+const stageFiles = ["app.zip", "incremental", "Tenon.app", "replace.sh", "job.plist", "ready", "previous", "failed", "previous.app", "failed.app"];
 
 /** 清理上次中断留下的更新目录。名称、所有者或内容对不上的不动，替换任务还在运行的也不动。 */
 export async function cleanStages(installed = installedApp) {

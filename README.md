@@ -73,7 +73,7 @@ pnpm dist   # 本地构建 arm64 DMG 和 ZIP，不发布
 
 `pnpm dist` 先构建桌面端，再由 `scripts/pack-daemon.mjs` 在同级 daemon 仓执行 `pnpm build:bundled`，把构建结果、内置插件和生产依赖整理到 `dist/daemon`，最后由 electron-builder 放进 `Resources/daemon`。需要先检出内置插件的仓库并装好依赖。`node-datachannel` 的二进制在它的可选依赖里，只带 darwin-arm64 一个，本机没装就报错；整理完会用 Electron 的 Node 试加载一次。增加打包架构时要同步改脚本里的包名。包里不带 Claude Code 和 Claude SDK，Agent 都用用户自己装的。
 
-macOS 首装 DMG 由 electron-builder 生成只读镜像，`scripts/compress-dmg.mjs` 用系统自带的 `hdiutil` 转成 ULMO 并校验。转换或校验失败会中止打包。发布清单记录转换后的大小和 SHA-256，应用内更新仍用同一份 App 生成的 ZIP。
+macOS 首装 DMG 由 electron-builder 生成只读镜像，`scripts/compress-dmg.mjs` 用系统自带的 `hdiutil` 转成 ULMO 并校验。转换或校验失败会中止打包。发布清单记录转换后的大小和 SHA-256，同一份签名 App 生成完整更新 ZIP、应用增量和依赖包。
 
 安装版和 `pnpm dev` 的区别（相关代码在 `src/main/local-daemon.ts`）：
 
@@ -103,7 +103,7 @@ pnpm release publish "$out"
 
 1. `pack` 只查询 desktop 远端 tag，取同一基础版本下的最大内测序号加一。记录检出目录各仓的 HEAD，使用已有的 `desktop/out` 和 `daemon/dist` 打包，不检出代码、不推送。校验 ad-hoc 签名，扫描自有产物中的常见令牌、私钥、用户目录和内网地址。仅豁免 daemon 的 `dist/api/network.js` 中完整匹配的内网网段表。输出 `Tenon.app`、`Tenon-arm64.dmg`、`Tenon-arm64.zip`、`daemon-arm64.tgz`、固定当前版本的 `install.sh` 和 `manifest.json`。清单包含版本、各仓提交、各文件的文件名、大小和 SHA-256。daemon 版本另带内容摘要。最后用临时目录启动一次 `Tenon.app`，核对版本号。
 2. `gallery` 只在用户要求截图时运行：`pnpm gallery "$out/Tenon.app" "$out"`。需要 PATH 中有 `cwebp`（`brew install webp`）。从运行中的 App 读取版本号。成品 App 组直接启动指定的包，其余组使用当前 desktop 的构建结果、模拟数据或隔离的真实后台。单独的 Playwright 配置在 `e2e/gallery/`，常规 e2e 不跑这组。32 个界面各拍深浅两张，WebP 全部内嵌在 `$out/gallery/index.html`。缺任一张或网页超过 20 MB 都会失败。截图脚本不写验收记录。
-3. `publish` 按文件原始字节核对 `verified.json` 的 `manifestSha256`，逐个复核清单中的安装包。再确认每个提交都在各自的 `origin/main` 历史中，插件名单取清单对应提交的 daemon。允许 main 已有更新。通过后推同名 tag，原样上传清单、DMG、更新 ZIP、独立 daemon、安装脚本和已登记的 Linux daemon、Windows EXE、Android APK，不重建、不上传截图和验收记录。
+3. `publish` 按文件原始字节核对 `verified.json` 的 `manifestSha256`，逐个复核清单中的安装包。再确认每个提交都在各自的 `origin/main` 历史中，插件名单取清单对应提交的 daemon。允许 main 已有更新。通过后推同名 tag，原样上传清单、DMG、更新 ZIP、清单登记的两个增量组件、独立 daemon、安装脚本和已登记的 Linux daemon、Windows EXE、Android APK，不重建、不上传截图和验收记录。
 
 #### 测试版和正式版
 
@@ -142,9 +142,10 @@ pnpm release publish "$out"
 
 ### 更新与回退
 
-- 首次安装可下载 `Tenon-arm64.dmg`，对照清单核验 `shasum -a 256 Tenon-arm64.dmg`，打开后将 Tenon 拖入“应用程序”。更新仍用 `Tenon-arm64.zip`，可解压后运行 `codesign --verify --deep --strict Tenon.app`。ad-hoc 签名可检查完整性，不能证明发布者身份。
+- 首次安装可下载 `Tenon-arm64.dmg`，对照清单核验 `shasum -a 256 Tenon-arm64.dmg`，打开后将 Tenon 拖入“应用程序”。完整更新包为 `Tenon-arm64.zip`，可解压后运行 `codesign --verify --deep --strict Tenon.app`。ad-hoc 签名可检查完整性，不能证明发布者身份。
 - 三种安装包共用 `~/.tenon`。在“设置 → 更新与日志 → Tenon 更新”选择更新通道，选择只保存在本机桌面设置中。默认正式版只收正式版，测试版也收正式版，内测版三种都收。按 SemVer 取最高版本，同一基础版本下内测版 < 测试版 < 正式版，序号按数字比较。切换通道会清除上次检查结果，提示点“检查更新”查看新通道的版本，不会降级。悬停在版本文字上可看完整版本号。
 - 点“检查更新”才匿名查询 GitHub Release 列表和所选版本的清单，点“更新”才下载。版本列表、清单和本机 App 安装包使用独立的 Electron 会话，跟随 macOS 系统代理，不改变插件面板的联网限制。下载时显示百分比，连续 30 秒没有收到数据才中止，不限总时长。忙时可取消。
+- 本机和已配对 Mac 更新时，`Contents/Frameworks` 与目标版本一致就下载 `Tenon-arm64-incremental.tgz`。随包 daemon 的 `node_modules` 有变化时再下载 `Tenon-arm64-modules.tgz`。大小和 SHA-256 核对通过后，在独立目录拼装，核对整个 App 的路径、类型、权限、文件内容和符号链接，再验证签名和内置 daemon 版本。旧客户端仍下载完整 ZIP。旧清单、框架不匹配、组件下载或拼装校验失败时自动使用完整 ZIP，无需用户安装工具。
 - 校验摘要和签名后，App 断开本端连接、释放 WebRTC 通道并退出。launchd 的一次性任务负责换包和重开，结束后自动注销，不留登录项。旧版 30 秒内未退出时，任务取消更新，清掉暂存包，保留原版本，并独立弹窗提示重新打开后再试。新窗口 30 秒内没有就绪，或换包、启动失败时，自动还原并重开旧版。
 - 换包期间的文件放在 `/Applications/.tenon-XXXXXX`，更新中断时会留下，下次从 `/Applications/Tenon.app` 打开时清理。需要手动退回时，按首次安装步骤换成上一版 zip，但后台服务不会随 App 切回旧版。仅当前和上一版运行时会保留。“这台电脑”一行显示 App 的版本，后台服务版本不同时一并写出。
 - “其他电脑”每台一组，后台服务和桌面 App 各一行，分开显示版本、分开更新，没装 App 的不显示 App 那一行。更新经已配对的连接进行（协议的 `remoteUpdate`），与怎样连上无关，不需要 SSH。有没有新版由这台电脑按所选通道查询，安装包由对方自己下载和校验。更新后台服务会断开几秒再自动连上，不打开也不替换 App；更新 App 时开着会在后台重启，窗口等那台电脑上的人切到 Tenon 时才显示，不盖住正在看的内容；没开不弹窗口。
