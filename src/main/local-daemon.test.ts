@@ -1,4 +1,5 @@
 // 安装版的后台运行环境：按版本复制的运行时。
+import { execFileSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -42,6 +43,28 @@ it("按版本复制运行时，App 移走后仍完整", async () => {
   expect(readFileSync(join(second, "MacOS/Tenon"), "utf8")).toBe("two");
   await expect(installRuntime(app, root, "1.0.0+c")).rejects.toThrow("No such file");
   expect(existsSync(join(root, "1.0.0+c"))).toBe(false);
+});
+
+it.runIf(process.platform === "darwin")("运行时副本不带扩展属性，不改动源文件和链接目标，只读文件也可安装", async () => {
+  const base = temporary(), app = join(base, "Contents"), root = join(base, "runtime");
+  for (const name of ["MacOS", "Frameworks", "Resources/daemon"]) mkdirSync(join(app, name), { recursive: true });
+  writeFileSync(join(app, "Info.plist"), "");
+  const binary = join(app, "MacOS/Tenon"), outside = join(base, "outside");
+  const attribute = "org.tenon.test";
+  for (const file of [binary, outside]) {
+    writeFileSync(file, "source", { mode: 0o755 });
+    execFileSync("/usr/bin/xattr", ["-w", attribute, "source", file]);
+  }
+  symlinkSync(outside, join(app, "Frameworks/link"));
+  const attrs = (file: string) => execFileSync("/usr/bin/xattr", [file], { encoding: "utf8" });
+  for (const version of ["1.0.0+a", "1.0.0+b"]) {
+    if (version === "1.0.0+b") chmodSync(binary, 0o555);
+    const copy = await installRuntime(app, root, version);
+    expect(attrs(join(copy, "MacOS/Tenon"))).not.toContain(attribute);
+    expect(readlinkSync(join(copy, "Frameworks/link"))).toBe(outside);
+    expect(attrs(binary)).toContain(attribute);
+    expect(attrs(outside)).toContain(attribute);
+  }
 });
 
 it("更新任务的目录在、且最近有变化时算正在更新，中断后留下的不算", () => {

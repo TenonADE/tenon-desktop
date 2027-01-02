@@ -75,7 +75,7 @@ pnpm dist   # 本地构建 arm64 DMG 和 ZIP，不发布
 
 安装版和 `pnpm dev` 的区别（相关代码在 `src/main/local-daemon.ts`）：
 
-- daemon 用 Electron 自带的 Node 运行（`ELECTRON_RUN_AS_NODE=1`），不需要系统里有 Node。每次打开 App 时，把 Electron 和 daemon 复制到 `$TENON_HOME/runtime/<版本>`（约 300 MB，同版本只复制一次）。daemon、登录项和命令行工具都从这份副本运行，移动、替换或删除 App 不影响正在运行的 daemon。复制时不带扩展属性，所以副本没有下载隔离标记。
+- daemon 用 Electron 自带的 Node 运行（`ELECTRON_RUN_AS_NODE=1`），不需要系统里有 Node。每次打开 App 时，把 Electron 和 daemon 复制到 `$TENON_HOME/runtime/<版本>`（同版本只复制一次）。macOS 在同一 APFS 卷上优先克隆，副本起初共享文件数据，后续修改互不影响。跨卷或克隆失败时使用普通复制。daemon、登录项和命令行工具都从这份副本运行，移动、替换或删除 App 不影响正在运行的 daemon。只在暂存副本上处理扩展属性，保留原 App 和链接目标。
 - 版本号带内容摘要，如 `0.1.0+f635b8ccfa03`。正在运行的 daemon 较旧时换成包里的，空闲时用 `daemon stop --if-idle` 直接换。有任务或后台命令在运行时先问用户，选“以后再说”则下次打开时再问。其他电脑借这台运行的任务也算。
 - 后台服务可以由其他电脑单独更新。正在运行或 `runtime/current` 指向的 daemon 比包里的新时照常使用，不换回旧版，也不清理它的运行时。daemon 只支持更新的协议时，连接提示要求更新 App。
 - 新版启动并能握手后，才更新 `runtime/current` 和已有的登录项，保留上一版并清理更早的副本。启动失败时重新启动旧版并弹窗说明原因，本次打开都用旧版，下次打开再试。旧版也起不来时，连接界面显示新版的错误，旧副本和登录项不变。
