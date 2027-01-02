@@ -73,6 +73,8 @@ pnpm dist   # 本地构建 arm64 DMG 和 ZIP，不发布
 
 `pnpm dist` 先构建桌面端，再由 `scripts/pack-daemon.mjs` 在同级 daemon 仓执行 `pnpm build:bundled`，把构建结果、内置插件和生产依赖整理到 `dist/daemon`，最后由 electron-builder 放进 `Resources/daemon`。需要先检出内置插件的仓库并装好依赖。`node-datachannel` 的二进制在它的可选依赖里，只带 darwin-arm64 一个，本机没装就报错；整理完会用 Electron 的 Node 试加载一次。增加打包架构时要同步改脚本里的包名。包里不带 Claude Code 和 Claude SDK，Agent 都用用户自己装的。
 
+macOS 首装 DMG 由 electron-builder 生成只读镜像，`scripts/compress-dmg.mjs` 用系统自带的 `hdiutil` 转成 ULMO 并校验。转换或校验失败会中止打包。发布清单记录转换后的大小和 SHA-256，应用内更新仍用同一份 App 生成的 ZIP。
+
 安装版和 `pnpm dev` 的区别（相关代码在 `src/main/local-daemon.ts`）：
 
 - daemon 用 Electron 自带的 Node 运行（`ELECTRON_RUN_AS_NODE=1`），不需要系统里有 Node。每次打开 App 时，把 Electron 和 daemon 复制到 `$TENON_HOME/runtime/<版本>`（约 300 MB，同版本只复制一次）。daemon、登录项和命令行工具都从这份副本运行，移动、替换或删除 App 不影响正在运行的 daemon。复制时不带扩展属性，所以副本没有下载隔离标记。
