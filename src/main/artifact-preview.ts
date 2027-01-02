@@ -12,8 +12,14 @@ export function cancelPreview(url?: string) {
   if (!window.isDestroyed()) window.destroy();
 }
 
+export function samePreviewDocument(candidate: string | undefined, expected: string) {
+  if (!candidate) return false;
+  const hash = candidate.indexOf("#");
+  return (hash === -1 ? candidate : candidate.slice(0, hash)) === expected;
+}
+
 export async function capturePreview(url: string, width: number, height: number) {
-  if (typeof url !== "string" || !url.startsWith(ARTIFACT_SCHEME + "://local/") || /["<>&\\\s]/.test(url) ||
+  if (typeof url !== "string" || !url.startsWith(ARTIFACT_SCHEME + "://local/") || /["<>&\\\s#]/.test(url) ||
       ![width, height].every(n => Number.isInteger(n) && n > 0 && n <= 4096)) return null;
   // 保留原网页的布局尺寸，限制离屏表面和 PNG 的长边。
   const scale = Math.min(1, 1024 / Math.max(width, height));
@@ -27,7 +33,7 @@ export async function capturePreview(url: string, width: number, height: number)
   contents.setAudioMuted(true);
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
   contents.on("will-frame-navigate", event => {
-    if (event.isMainFrame || event.url !== url) event.preventDefault();
+    if (event.isMainFrame || !samePreviewDocument(event.url, url)) event.preventDefault();
   });
   const html = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; frame-src ${ARTIFACT_SCHEME}:">
     <body style="margin:0;overflow:hidden"><iframe inert sandbox="allow-scripts" referrerpolicy="no-referrer" src="${url}"
@@ -38,7 +44,7 @@ export async function capturePreview(url: string, width: number, height: number)
     await contents.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html));
     // load 后给首帧脚本和合成器留出绘制时间，动画只取这一帧。
     await delay(80);
-    if (contents.isDestroyed() || contents.mainFrame.frames[0]?.url !== url) return null;
+    if (contents.isDestroyed() || !samePreviewDocument(contents.mainFrame.frames[0]?.url, url)) return null;
     const image = await contents.capturePage();
     return image.isEmpty() ? null : image.toPNG();
   }
