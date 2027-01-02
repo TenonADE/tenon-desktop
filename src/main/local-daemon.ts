@@ -55,6 +55,21 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv, timeout: n
   });
 }
 
+// cp -cR 在 APFS 同卷使用写时复制，跨卷自动普通复制。-c 与 -X 互斥，
+// 只清理暂存副本上的扩展属性。-s 处理符号链接自身，不能跟到副本外。
+async function copyRuntime(contents: string, stage: string, clone: boolean) {
+  const execute = async (command: string, ...args: string[]) => {
+    const { code, stderr } = await run(command, args, process.env, 60_000);
+    if (code !== 0) throw new Error(stderr.trim());
+  };
+  const target = join(stage, "Contents");
+  mkdirSync(join(target, "Resources"), { recursive: true });
+  const flag = clone ? "-cR" : "-RX";
+  await execute("/bin/cp", flag, join(contents, "Info.plist"), join(contents, "MacOS"), join(contents, "Frameworks"), target);
+  await execute("/bin/cp", flag, join(contents, "Resources/daemon"), join(target, "Resources"));
+  if (clone) await execute("/usr/bin/xattr", "-crs", target);
+}
+
 /** 按版本复制一份运行时，已有同版本时直接使用。 */
 export async function installRuntime(contents: string, root: string, version: string): Promise<string> {
   const target = join(root, version);
@@ -71,13 +86,14 @@ export async function installRuntime(contents: string, root: string, version: st
       }
       await cp(join(contents, "resources/daemon"), join(temporary, "resources/daemon"), { recursive: true });
     } else {
-      mkdirSync(join(temporary, "Contents/Resources"), { recursive: true });
-      const copy = async (from: string[], to: string) => {
-        const { code, stderr } = await run("/bin/cp", ["-RX", ...from.map((name) => join(contents, name)), join(temporary, to)], process.env, 60_000);
-        if (code !== 0) throw new Error(stderr.trim());
-      };
-      await copy(["Info.plist", "MacOS", "Frameworks"], "Contents");
-      await copy(["Resources/daemon"], "Contents/Resources");
+      try {
+        await copyRuntime(contents, temporary, process.platform === "darwin");
+      } catch (error) {
+        if (process.platform !== "darwin") throw error;
+        // 只读文件可能无法清理属性。丢弃未发布的暂存副本，沿用原来的复制路径。
+        rmSync(temporary, { recursive: true, force: true });
+        await copyRuntime(contents, temporary, false);
+      }
     }
     renameSync(temporary, target);
   }
