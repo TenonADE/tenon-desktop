@@ -8,6 +8,7 @@ import { hourMinute } from "@/lib/ago";
 import { cn } from "@/lib/cn";
 import { assignerOf, sentAt, spokenText, wakeOf, type MessageSource, type ReplyItem } from "@/lib/group-timeline";
 import { peerName } from "@/lib/remote";
+import { asksOf } from "@/lib/reply-ask";
 import { firstLine } from "@/lib/steps";
 import { lineCount, sentMentionStarts, splitMentions } from "@/lib/text";
 import { formatTokens } from "@/lib/runtime-status";
@@ -20,16 +21,26 @@ import { useT } from "@/i18n";
 import { TextToggle } from "./brief";
 import { LiveContext } from "./code-block";
 import { useDelegatedTitle } from "./delegation-entries";
-import { Markdown } from "./markdown";
+import { AskContext, Markdown } from "./markdown";
 import { MessageAttachments } from "./message-attachments";
 import { InfoRow, WallNote } from "./row";
 import { CopyButton } from "./sections";
 import { ThreadContext, useExpanded } from "./scope";
 
 function ReplyText({ message }: { message: AgentMessageItem }) {
+  const { sessionId, liveTurns } = useContext(ThreadContext);
   const text = useSmoothText(message.text, message.status === "running");
-  const live = useContext(ThreadContext).liveTurns.includes(message.turnId);
-  return <LiveContext value={live}><div data-reveal={message.id}><Markdown id={message.id} text={text} images /></div></LiveContext>;
+  // 中途退出的一轮可能留着没写完的回复，这时按写完的显示。
+  const running = useSlice(sessionId, slice => slice.activeTurnId === message.turnId) && message.status === "running";
+  const asks = asksOf(message);
+  const live = useMemo(() => ({ itemId: message.id, asks }), [message.id, asks]);
+  return (
+    <LiveContext value={liveTurns.includes(message.turnId)}>
+      <AskContext value={live}>
+        <div data-reveal={message.id}><Markdown id={message.id} text={text} images writing={running || text.length < message.text.length} /></div>
+      </AskContext>
+    </LiveContext>
+  );
 }
 
 /** 各段保留自己的 Markdown 和搜索定位。操作只在整轮结束后显示一次。 */

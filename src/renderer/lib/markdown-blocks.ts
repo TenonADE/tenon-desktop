@@ -102,6 +102,16 @@ export function splitMarkdownBlocks(text: string): string[] {
   return blocks;
 }
 
+/** 每一块从整段文字的第几行开始，从 0 算起。 */
+export function blockLines(blocks: string[]): number[] {
+  let line = 0;
+  return blocks.map((block) => {
+    const start = line;
+    line += block.split("\n").length;
+    return start;
+  });
+}
+
 /** 代码块标题：信息串里写了文件名就用文件名，否则用语言名。认得 ```ts src/a.ts、```ts title="a.ts"、```ts:src/a.ts 这几种写法。 */
 export function codeInfo(lang: string, meta = ""): { lang: string; name: string } {
   const [head = "", ...rest] = lang.split(":");

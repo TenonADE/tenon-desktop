@@ -25,7 +25,8 @@ export function ReplyChart({ title, header, values, rows, line, unit }: ReplyDat
   const t = useT();
   const plot = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(480);
-  const [active, setActive] = useState<number>();
+  const [hover, setActive] = useState<number>();
+  const active = hover === undefined ? undefined : Math.min(hover, rows.length - 1);
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWidth(Math.max(1, entry!.contentRect.width)));
     observer.observe(plot.current!);

@@ -40,6 +40,8 @@ export interface SessionSlice {
   activeAt?: number;
   /** 已发出 SendTurn、还没收到 TurnStarted。 */
   sending: boolean;
+  /** 卡片上的回答已经收下、消息还没到，这时不能再答一次。 */
+  cardSent?: { card: string; text: string }[];
   lastTurn?: TurnEnd & { seq: number };
   /** 待回答的审批、委派授权和提问条目 ID。 */
   pendingRequests: string[];

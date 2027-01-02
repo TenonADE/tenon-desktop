@@ -40,15 +40,15 @@ export function SkipQuestionButton({ sessionId, id }: { sessionId: string; id: s
 }
 
 /** 处理过的提问收成一行，点开看原题。 */
-export function AnsweredRow({ id, label, answer, children, skipped }: {
-  id: string; label: string; answer: string; children: ReactNode; skipped?: boolean;
+export function AnsweredRow({ id, label, answer = "", children, skipped, sending }: {
+  id: string; label: string; answer?: string; children: ReactNode; skipped?: boolean; sending?: boolean;
 }) {
   const t = useT();
   const [open, setOpen] = useExpanded(id);
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen} className="text-ui text-fg-muted">
       <Collapsible.Trigger className={cn(openRowClass, "transition-colors hover:text-fg")}>
-        <IconChip>{skipped ? <SkipForwardIcon /> : <CheckCircleIcon className="text-status-success" />}</IconChip>
+        <IconChip>{skipped ? <SkipForwardIcon /> : sending ? <ClockIcon /> : <CheckCircleIcon className="text-status-success" />}</IconChip>
         <span className="min-w-0 truncate group-data-[panel-open]:py-1 group-data-[panel-open]:break-words group-data-[panel-open]:whitespace-pre-wrap">
           {answer && !(skipped && open) ? t("question.answer", { label, answer }) : label}
         </span>

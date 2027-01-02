@@ -4,7 +4,8 @@ import { ArrowUpIcon } from "@/components/ui/icons.gen";
 import { intlLocale, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { markdownTree } from "@/lib/markdown-blocks";
-import type { ReplyData } from "@/lib/reply-card";
+import type { ReplyData, ReplyTable } from "@/lib/reply-card";
+import { AskBlank, AskCard, AskView, type AskPlace } from "./reply-ask";
 import { ReplyChart } from "./reply-chart";
 import { CopyButton } from "./sections";
 
@@ -92,18 +93,43 @@ function Compare({ header, rows, recommended, Link }: ReplyData & { Link: CellLi
   );
 }
 
-export function ReplyCard({ data, Link }: { data: ReplyData; Link: CellLink }) {
+/** 认不出卡片的表格，和正文里的表格一样显示。 */
+export function PlainTable({ data: { notes, header, rows }, Link }: { data: ReplyTable; Link: CellLink }) {
+  return <>
+    {notes.map((note, index) => <p key={index}>{inline(note, Link)}</p>)}
+    <div className="tn-table-scroll overflow-x-auto">
+      <table>
+        <thead><tr>{header.map((name, i) => <th key={i}>{inline(name, Link)}</th>)}</tr></thead>
+        <tbody>{rows.map((row, index) => <tr key={index}>{row.map((cell, i) => <td key={i}>{inline(cell, Link)}</td>)}</tr>)}</tbody>
+      </table>
+    </div>
+  </>;
+}
+
+const Blank = ({ className }: { className?: string }) => <div className={cn("h-3 rounded-sm bg-selected", className)} />;
+
+/** 内容还没写出来时占位，高度接近写完的样子。图表有两行数据才画。 */
+function Body({ data, Link }: { data: ReplyData; Link: CellLink }) {
+  const { kind, rows, writing } = data;
+  if (kind === "choice" || kind === "form") return writing ? <AskBlank data={data} /> : <AskView data={data} />;
+  if (kind === "chart" && !(writing && rows.length < 2)) return <ReplyChart {...data} />;
+  if (kind === "chart") return <div className="h-60 p-3"><div className="size-full rounded-sm bg-selected" /></div>;
+  if (!rows.length) return <div className="space-y-3 px-3 py-4"><Blank className="w-3/5" /><Blank className="w-2/5" /></div>;
+  if (kind === "stats") return <Stats {...data} />;
+  return kind === "usage" ? <Usage {...data} /> : <Compare {...data} Link={Link} />;
+}
+
+/** ask 是这张卡在回复里的位置，没有时只供查看。 */
+export function ReplyCard({ data, Link, ask }: { data: ReplyData; Link: CellLink; ask?: AskPlace | undefined }) {
   const t = useT();
-  return (
-    <section className="overflow-hidden rounded-md border border-line bg-raised text-ui wrap-anywhere tabular-nums">
+  const frame = (body: ReactNode, name = data.title) => (
+    <section aria-busy={data.writing} className="overflow-hidden rounded-md border border-line bg-raised text-ui wrap-anywhere tabular-nums">
       <div className="flex min-h-button items-center justify-between gap-2 border-b border-line bg-code-surface py-1 pr-2 pl-3">
-        <span className="font-medium text-fg">{data.title || t(`reply.${data.kind}`)}</span>
-        <CopyButton text={data.source} label={t("reply.copy")} />
+        {data.writing && !name ? <Blank className="w-28" /> : <span className="font-medium text-fg">{name || t(`reply.${data.kind}`)}</span>}
+        {!data.writing && <CopyButton text={data.source} label={t("reply.copy")} />}
       </div>
-      {data.kind === "stats" && <Stats {...data} />}
-      {data.kind === "usage" && <Usage {...data} />}
-      {data.kind === "compare" && <Compare {...data} Link={Link} />}
-      {data.kind === "chart" && <ReplyChart key={data.source} {...data} />}
+      {body}
     </section>
   );
+  return ask ? <AskCard {...ask} frame={frame} /> : frame(<Body data={data} Link={Link} />);
 }

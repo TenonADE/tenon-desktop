@@ -4,13 +4,24 @@ import { Markdown } from "./markdown";
 
 const html = (text: string, className?: string) => renderToStaticMarkup(<Markdown id="m" text={text} className={className} />);
 
-it("图表只在围栏闭合后替换，代码示例中的围栏保留原文", () => {
+it("生成中显示骨架，围栏闭合或写完后换成卡片，代码示例中的围栏保留原文", () => {
   const body = "名称 | 数值\n:--- | ---:\n一 | 1";
-  const source = "```ui stats\n" + body;
-  expect(html(source)).not.toContain("复制原文");
-  expect(html("````\n" + source + "\n```\n````")).not.toContain("复制原文");
+  const source = "```ui stats\n" + body + "\n";
+  const writing = renderToStaticMarkup(<Markdown id="m" text={source} writing />);
+  expect(writing).toContain("aria-busy");
+  expect(writing).not.toContain("复制原文");
+  expect(writing).not.toContain("---");
+  expect(renderToStaticMarkup(<Markdown id="m" text={source + "```\n\n接着写"} writing />)).toContain("复制原文");
+  expect(html(source)).toContain("复制原文");
+  expect(html("````\n" + source + "```\n````")).not.toContain("复制原文");
   expect(html("~~~ui stats\n" + body + "\n~~~~")).toContain("复制原文");
-  expect(html(source + "\n```")).toContain("复制原文");
+});
+
+it("认不出的卡片显示成表格，不在回复里的选择卡不能操作", () => {
+  expect(html("```ui chart\ntitle: 本周\n\n| 天 | 次数 |\n| - | - |\n| 一 | **很多** |\n```")).toMatch(/<p>本周<\/p>.*<table>.*<strong>很多<\/strong>/s);
+  const choice = html("```ui choice\ntitle: 选一个\n\n| 选项 |\n| - |\n| 甲 |\n| 乙 |\n```");
+  expect(choice).toContain("甲");
+  expect(choice).not.toMatch(/radio|发送/);
 });
 
 it("中文之间的单个换行直接连上，换行挨着加粗或引号时也一样", () => {

@@ -9,7 +9,8 @@ import { attachFiles, attachInput, attachText, attachmentBlob, canAttach, remove
 import { clientFor } from "./connections";
 import type { Pick } from "../lib/question-batch";
 import { commandError, itemsOf, MockDaemon, MockError, type CommandHandlers } from "../lib/mock/mock-daemon";
-import { cancelHandoff, changeConfig, decideDelegation, editQueued, openSession, pickHandoff, resumeQueue, selectSession, sendHandoff, sendInput, sendQueuedNow, skipQuestion, startClients, stopClients } from "./actions";
+import { cancelHandoff, cardBlock, changeConfig, decideDelegation, editQueued, openSession, pickHandoff, resumeQueue, selectSession, sendCard, sendHandoff, sendInput, sendQueuedNow, skipQuestion, startClients, stopClients } from "./actions";
+import { askKey, askStatus, useAskDrafts } from "./asks";
 import { acceptSuggestion, watchSuggestion } from "./suggestions";
 import { askedBatch, flushInputs, setAnswers, setInput, updateOutbox } from "./outbox";
 import { requestKey, selectNeed, selectRowStatus, sessionConfig, updateHost, updateSlice, uploads, useApp } from "./store";
@@ -1455,5 +1456,114 @@ describe("长文字", () => {
     await until(() => input()?.text === longText);
     expect(queue()).toEqual([]);
     expect(said()).toEqual(["第一句"]);
+  });
+});
+
+describe("回复里的选择和表单", () => {
+  const card = "```ui choice\ntitle: 先做哪一种？\n\n| 选项 |\n| --- |\n| 先改手机 |\n| 先改桌面 |\n```";
+  const answer = "先做哪一种？先改手机";
+  /** Agent 在当前这一轮写完一条带卡片的回复。 */
+  const show = async (text = card) => {
+    const itemId = daemon.id("card");
+    daemon.append(id, { type: "ItemAdded", item: { type: "agentMessage", id: itemId, turnId: activeTurn()!, status: "completed", text } });
+    await until(() => slice().index[itemId] !== undefined);
+    return itemId;
+  };
+  const idle = async () => {
+    finish();
+    await until(() => !slice().activeTurnId);
+  };
+  const status = (itemId: string, index = 0) => askStatus(state(), id, itemId, index);
+
+  it("作为普通消息发出，途中和收下后都不能再答，输入框里的草稿不动", async () => {
+    await setup();
+    const itemId = await show();
+    await idle();
+    setInput(id, { text: "写到一半", mentions: [] });
+    expect(status(itemId)).toEqual({ type: "open" });
+    const seen: string[] = [];
+    const stop = useApp.subscribe(() => seen.push(status(itemId).type));
+    sendCard(id, itemId, answer);
+    sendCard(id, itemId, answer);
+    await until(() => status(itemId).type === "answered");
+    stop();
+    expect(new Set(seen)).toEqual(new Set(["sending", "answered"]));
+    expect(said()).toEqual(["第一句", answer]);
+    expect(lastMessage()).not.toHaveProperty("origin");
+    expect(input()?.text).toBe("写到一半");
+    expect(queue()).toEqual([]);
+  });
+
+  it("卡片插话送达不明时保留卡片填写，不改草稿也不自动重发", async () => {
+    await setup(true, { SteerTurn: () => { throw commandError("SteerUnconfirmed", "Missing confirmation"); } });
+    const itemId = await show();
+    const key = askKey(id, itemId, 0);
+    useAskDrafts.setState({ [key]: ["先改手机"] });
+    setInput(id, { text: "写到一半", mentions: [] });
+    sendCard(id, itemId, answer);
+    await until(() => queue().length === 0);
+    await idle();
+    expect(input()?.text).toBe("写到一半");
+    expect(useAskDrafts.getState()[key]).toEqual(["先改手机"]);
+    expect(said()).toEqual(["第一句"]);
+  });
+
+  it("不能插话时排队，从队列移除后又能答", async () => {
+    await setup(false);
+    const itemId = await show();
+    sendCard(id, itemId, answer);
+    expect(queue()).toEqual([answer]);
+    expect(status(itemId)).toEqual({ type: "queued", values: ["先改手机"] });
+    editQueued(id, state().hosts.local.outbox[id]!.items[0]!);
+    expect(status(itemId)).toEqual({ type: "open" });
+    expect(input()?.text).toBe(answer);
+  });
+
+  it("没被收下时留在队列里，可以接着发", async () => {
+    const commands: CommandHandlers = {};
+    await setup(true, commands);
+    const itemId = await show();
+    await idle();
+    commands.SendTurn = () => { throw commandError("TargetOffline", "Offline"); };
+    sendCard(id, itemId, answer);
+    await until(() => !!state().hosts.local.outbox[id]?.paused);
+    expect(status(itemId).type).toBe("queued");
+    expect(input()).toBeUndefined();
+    delete commands.SendTurn;
+    resumeQueue(id);
+    await until(() => status(itemId).type === "answered");
+    expect(said()).toEqual(["第一句", answer]);
+  });
+
+  it("断线、有提问在等或说过别的话时不能发", async () => {
+    await setup();
+    const itemId = await show();
+    daemon.askQuestions(id, activeTurn()!, [{ title: "范围", question: "做哪些？", options: [{ label: "甲", description: "一" }, { label: "乙", description: "二" }] }]);
+    await until(() => slice().openBatch !== undefined);
+    expect(cardBlock(state(), id)).toBe("reply.question");
+    sendCard(id, itemId, answer);
+    expect(queue()).toEqual([]);
+    void say("都先不做");
+    await until(() => status(itemId).type === "skipped");
+    daemon.setOnline(false);
+    await until(() => cardBlock(state(), id) === "reply.offline");
+    sendCard(id, itemId, answer);
+    expect(queue()).toEqual([]);
+  });
+
+  it("没发送的选择切换对话后还在，只读的对话里只供查看", async () => {
+    await setup();
+    const itemId = await show();
+    useAskDrafts.setState({ [askKey(id, itemId, 0)]: ["先改桌面"] });
+    selectSession(null);
+    selectSession(id);
+    expect(useAskDrafts.getState()[askKey(id, itemId, 0)]).toEqual(["先改桌面"]);
+    for (const change of [{ readOnly: true }, { archived: true }, { topicOf: "a" }, { delegatedFrom: { sessionId: "a", delegationId: "d" } }, { parentSessionId: "a" }]) {
+      const { session } = slice();
+      updateSlice(id, now => ({ ...now, session: { ...session!, ...change } }));
+      expect(status(itemId)).toEqual({ type: "view" });
+      updateSlice(id, now => ({ ...now, session: session! }));
+    }
+    expect(status("没有这条")).toEqual({ type: "view" });
   });
 });
