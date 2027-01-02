@@ -87,7 +87,7 @@ function Fields({ data, name, values, disabled, onChange }: {
                 disabled={disabled} align="start" className="w-full" onChange={set} />
             ) : (
               <input type="text" value={values[at]} required={required} maxLength={2000} placeholder={hint} autoComplete="off"
-                onChange={event => set(event.target.value)} className={cn(inputClass, "w-full")} />
+                onChange={event => set(event.target.value)} className={cn(inputClass, "w-full bg-field")} />
             )}
           </label>
         );
