@@ -209,7 +209,7 @@ it("两个 macOS 增量包都纳入验收和上传，损坏时不推送", () => 
   const modules = part("Tenon-arm64-modules.tgz");
   verify();
   expect(run("publish", output).stderr).toContain("增量包尚未登记");
-  manifest.incremental = { patch, modules, appSha256: sha, frameworksSha256: sha, modulesSha256: sha };
+  manifest.incremental = { patch, modules, appSha256: sha, electronSha256: sha, modulesSha256: sha };
   writeFileSync(file, JSON.stringify(manifest));
   verify();
   for (const asset of [patch, modules]) {

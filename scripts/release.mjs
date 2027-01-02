@@ -188,7 +188,7 @@ async function verified(output) {
   const assets = [[zip, manifest.app], [dmg, manifest.dmg], [tgz, manifest.daemon]];
   if ("incremental" in manifest) {
     const part = manifest.incremental;
-    if (![part?.appSha256, part?.frameworksSha256, part?.modulesSha256].every(hash => typeof hash === "string" && /^[a-f0-9]{64}$/.test(hash))) {
+    if (![part?.appSha256, part?.electronSha256, part?.modulesSha256].every(hash => typeof hash === "string" && /^[a-f0-9]{64}$/.test(hash))) {
       throw new Error("macOS 增量清单无效");
     }
     assets.push([patch, part.patch], [modules, part.modules]);
