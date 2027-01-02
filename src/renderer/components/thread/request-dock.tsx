@@ -10,6 +10,7 @@ import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
 import { displayPath } from "@/lib/file-refs";
+import { KEY_DELAY_MS, takesKey } from "@/lib/request-keys";
 import { FilePath } from "./file-link";
 import { tenonTool } from "@/lib/tenon-tools";
 import { subagentName } from "@/state/subagents";
@@ -28,35 +29,21 @@ type Request = ApprovalItem | DelegationItem | QuestionItem;
 
 const isQuestion = (request: Request) => request.type === "question";
 
-/** 新出现的一件在这段时间内不接受按键，避免处理上一件或发送消息时的连按落到它上面。 */
-const KEY_DELAY_MS = 300;
-
 interface KeyScope {
   frame: RefObject<HTMLDivElement | null>;
   /** 输入框所在的容器，用来判断用户是不是正在打字。 */
   composer: RefObject<HTMLElement | null>;
-  /** 上次在有字的输入框里按回车的时间。 */
-  sentAt: RefObject<number>;
 }
 
 /** 这次按键能不能用来处理确认：焦点在卡片上，或输入框为空且没有打开的弹层。 */
-function acceptsKey(event: KeyboardEvent, { frame, composer, sentAt }: KeyScope): boolean {
+function acceptsKey(event: KeyboardEvent, { frame, composer }: KeyScope): boolean {
   // 总管设置页盖在对话上面时，看不见的卡片不接按键。
   if (frame.current?.closest("[inert]")) return false;
-  if (event.isComposing || event.keyCode === 229 || event.repeat) return false;
-  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return false;
   if ([...document.querySelectorAll('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]')].some((node) => !node.closest("[hidden], [inert], [data-closed], [data-ending-style]"))) return false;
   const target = event.target as HTMLElement;
-  // 焦点在按钮上时回车交给按钮自己处理。
-  if (frame.current?.contains(target)) return event.key !== "Enter" || !target.closest("button");
   const field = composer.current?.querySelector("textarea");
-  if (field?.value) {
-    if (event.key === "Enter") sentAt.current = performance.now();
-    return false;
-  }
-  // 刚按回车发出一句话，输入框已经空了，紧接着的回车多半是连按。
-  if (performance.now() - sentAt.current < KEY_DELAY_MS) return false;
-  return target === document.body || target === field;
+  return takesKey(event, frame.current?.contains(target) ? target.closest("button") ? "button" : "request"
+    : field?.value ? "draft" : target === document.body || target === field ? "idle" : "other");
 }
 
 interface Decision {
@@ -287,7 +274,6 @@ export function RequestDock({ sessionId, composer }: { sessionId: string; compos
   const frame = useRef<HTMLDivElement>(null);
   const opened = useRef(false);
   const paging = useRef(false);
-  const sentAt = useRef(-Infinity);
 
   // 打开任务时聚焦待确认的卡片，按键即可处理。之后新出现的只在没有其他焦点时聚焦，不抢正在用的控件。
   const focusId = open && current && !isQuestion(current) ? entry.key : undefined;
@@ -332,7 +318,7 @@ export function RequestDock({ sessionId, composer }: { sessionId: string; compos
             {/* 切换时不卸载，填了一半的表单还在。 */}
             {shown.map(({ item, source: owner, key }) => (
               <div key={key} hidden={item !== current} className={isQuestion(item) ? "overflow-y-auto" : "flex min-h-0 flex-col"}>
-                <RequestBody item={item} sessionId={owner} active={open && item === current && (selected === undefined || located)} keys={{ frame, composer, sentAt }} disabled={!online} />
+                <RequestBody item={item} sessionId={owner} active={open && item === current && (selected === undefined || located)} keys={{ frame, composer }} disabled={!online} />
               </div>
             ))}
           </div>

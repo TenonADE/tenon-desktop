@@ -8,6 +8,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { askMessage, askSummary, canSendAsk, initialValues, type ReplyAsk } from "@/lib/reply-ask";
 import type { ReplyData } from "@/lib/reply-card";
+import { markSent } from "@/lib/request-keys";
 import { cardBlock, sendCard, sendModeOf } from "@/state/actions";
 import { askKey, askStatus, useAskDrafts, type AskStatus } from "@/state/asks";
 import { useApp } from "@/state/store";
@@ -134,7 +135,10 @@ export function AskCard({ itemId, index, ask, frame }: AskPlace & { frame: (body
     return frame(<>
       <Fields data={data} name={key} values={values} disabled={writing} onChange={next => useAskDrafts.setState({ [key]: next })} />
       <Foot note={block && !writing ? t(block) : undefined} label={t(mode === "steer" ? "input.steer" : mode === "queue" ? "input.enqueue" : "composer.send")}
-        onSend={ready && !block && !writing ? () => sendCard(sessionId, itemId, message) : undefined} />
+        onSend={ready && !block && !writing ? () => {
+          markSent();
+          sendCard(sessionId, itemId, message);
+        } : undefined} />
     </>, name);
   }
   const given = "values" in status ? status.values : undefined;
