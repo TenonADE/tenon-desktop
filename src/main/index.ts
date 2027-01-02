@@ -73,6 +73,13 @@ if (!app.requestSingleInstanceLock()) {
     }
   };
 
+  // macOS 隐藏窗口时页面可能仍报告 visible，窗口已被遮挡时也可能不发 hide/show。
+  // 主动显隐后直接同步，窗口事件和重载覆盖系统操作与页面重新连接。
+  const syncVisibility = () => {
+    if (!mainWindow || mainWindow.webContents.isDestroyed()) return;
+    mainWindow.webContents.send(Channels.windowVisible, mainWindow.isVisible() && !mainWindow.isMinimized());
+  };
+
   const createWindow = () => {
     const window = new BrowserWindow({
       width: 1280,
@@ -118,6 +125,7 @@ if (!app.requestSingleInstanceLock()) {
       if (background) window.showInactive();
       else if (updated && process.platform === "darwin") showWhenActive(window);
       else window.show();
+      syncVisibility();
     });
     // 外部链接交给系统浏览器，页面本身不跳转。
     window.webContents.setWindowOpenHandler(({ url }) => {
@@ -127,11 +135,17 @@ if (!app.requestSingleInstanceLock()) {
     window.webContents.on("will-navigate", (event, url) => {
       if (url !== window.webContents.getURL()) event.preventDefault();
     });
+    window.on("show", syncVisibility);
+    window.on("hide", syncVisibility);
+    window.on("minimize", syncVisibility);
+    window.on("restore", syncVisibility);
+    window.webContents.on("did-finish-load", syncVisibility);
     window.on("close", (event) => {
       // 保留渲染进程里的对话订阅。退出清理完成后，第二次 app.quit() 要能关掉窗口。
       if (process.platform !== "darwin" || !notifications || stopped) return;
       event.preventDefault();
       window.hide();
+      syncVisibility();
     });
     window.on("closed", () => {
       if (mainWindow === window) mainWindow = null;
@@ -216,6 +230,7 @@ if (!app.requestSingleInstanceLock()) {
     if (!mainWindow) return createWindow();
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
+    syncVisibility();
     mainWindow.focus();
     return mainWindow;
   };

@@ -1,5 +1,6 @@
 // 看大图。放在消息流之外：列表滚动或更新时，打开的大图不会跟着消失。
 import { Dialog } from "@base-ui/react/dialog";
+import { DialogBackdrop } from "./ui/dialog";
 import { CaretLeftIcon, CaretRightIcon, DownloadSimpleIcon, ImageBrokenIcon, XIcon } from "@/components/ui/icons.gen";
 import type { KeyboardEvent } from "react";
 import { create } from "zustand";
@@ -82,7 +83,7 @@ export function Lightbox() {
       if (!visible && !useLightbox.getState().open) useLightbox.setState({ shown: undefined });
     }}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="no-drag fixed inset-0 z-40 bg-backdrop transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+        <DialogBackdrop className="no-drag" />
         {shown && <Viewer {...shown} />}
       </Dialog.Portal>
     </Dialog.Root>

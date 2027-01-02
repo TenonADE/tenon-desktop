@@ -10,6 +10,7 @@ import { loadOnboarding } from "./state/onboarding";
 import { useShell } from "./state/shell";
 import { loadPanelFile } from "./lib/panel-host";
 import { loadArtifactFile } from "./lib/artifact-host";
+import { previews, useWindowVisible } from "./lib/preview-pool";
 import { openSession, retryClients, startClients } from "./state/actions";
 import { connections } from "./state/connections";
 import { flushInputs } from "./state/outbox";
@@ -30,6 +31,14 @@ window.addEventListener("pagehide", flushChats);
 window.addEventListener("blur", flushChats);
 window.addEventListener("focus", retryClients);
 window.addEventListener("online", retryClients);
+let resumeThumbnails: (() => void) | undefined;
+window.tenon?.onWindowVisibility(visible => {
+  useWindowVisible.setState(visible);
+  if (visible) {
+    resumeThumbnails?.();
+    resumeThumbnails = undefined;
+  } else resumeThumbnails ??= previews.pause();
+});
 window.tenon?.servePanels(loadPanelFile);
 window.tenon?.serveArtifacts(loadArtifactFile);
 window.tenon?.onNotificationClick((id, hostId) => {

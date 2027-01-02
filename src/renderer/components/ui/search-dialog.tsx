@@ -1,6 +1,7 @@
 // 带搜索框的列表弹窗，命令面板和浏览记录共用。内容放在 Autocomplete.Root 里。
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Dialog } from "@base-ui/react/dialog";
+import { DialogBackdrop } from "./dialog";
 import { MagnifyingGlassIcon, PlugsIcon, type Icon as IconType } from "@/components/ui/icons.gen";
 import type { ReactNode, Ref } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -79,7 +80,7 @@ export function SearchDialog({ label, open, onOpenChange, children }: {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-40 bg-backdrop transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+        <DialogBackdrop />
         <Dialog.Popup
           aria-label={label}
           className="no-drag fixed top-[min(12vh,96px)] left-1/2 z-50 w-[min(600px,calc(100vw-40px))] -translate-x-1/2 overflow-hidden rounded-xl border border-line-strong bg-popover shadow-dialog outline-none transition-[opacity,transform] data-[ending-style]:-translate-y-1.5 data-[ending-style]:scale-98 data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-1.5 data-[starting-style]:scale-98 data-[starting-style]:opacity-0"

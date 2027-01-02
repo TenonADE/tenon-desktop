@@ -71,7 +71,7 @@ export function ArtifactFrame(props: Artifact & { title: string; preview?: boole
   }, [hostId, artifactId, artifactVersion, sessionId, projectId, entryPath, css]);
   if (failure) return <PanelNote title={t(failure)} />;
   if (!entry) return <PanelNote title={t("panels.starting")} icon={<Spinner />} />;
-  if (entry.layout) return <ArtifactCanvas layout={entry.layout} renderPage={(page, inert) =>
+  if (entry.layout) return <ArtifactCanvas openId={entry.openId} layout={entry.layout} renderPage={(page, inert) =>
     <ArtifactIframe title={page.title} src={artifactUrl(entry.openId, page.path)} preview={inert} />} />;
   return <ArtifactIframe title={title} src={entry.url} preview={preview} />;
 }
