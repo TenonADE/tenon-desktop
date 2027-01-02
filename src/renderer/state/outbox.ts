@@ -45,6 +45,8 @@ export interface Queued extends Input {
   sent?: SendTurn | SteerTurn;
   /** 直接发送的一条，被拒绝时退回输入框。 */
   direct?: boolean;
+  /** 从哪条回复的卡片发出。正在发时由卡片显示进度，没被收下就留在队列里。 */
+  card?: string;
   /** 写这句话时看到的原生问题或统一提问卡。不带回答的话发出后会跳过它，之后才出现的卡则要等用户处理。 */
   skips?: string;
   /** 提交时完整的模型、选项和权限，发出时原样使用，只对当时的 Agent 有效。直接发送且没改过时没有。 */

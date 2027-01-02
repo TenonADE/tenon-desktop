@@ -6,14 +6,15 @@ import { createContext, memo, useContext, type ReactNode } from "react";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 import { cn } from "@/lib/cn";
 import { absoluteImagePath, linkedFile, mentionedFile, resolveMention, usedFiles } from "@/lib/file-refs";
-import { imagePath, markdownTree, placeImageLinks, splitMarkdownBlocks } from "@/lib/markdown-blocks";
+import { blockLines, imagePath, markdownTree, placeImageLinks, splitMarkdownBlocks } from "@/lib/markdown-blocks";
+import type { ReplyAsk } from "@/lib/reply-ask";
 import { parseReplyCard } from "@/lib/reply-card";
 import { sessionHost, useApp, useSlice } from "@/state/store";
 import { webLink } from "@/lib/artifact-host";
 import { ImagePreview } from "./image-preview";
 import { ChatLink, parseChatLink } from "./chat-link";
 import { CodeBlock } from "./code-block";
-import { ReplyCard } from "./reply-card";
+import { PlainTable, ReplyCard } from "./reply-card";
 import { FileLink, useCanOpen, useMarkdownTarget } from "./file-link";
 import { ThreadContext, useProjectRoot } from "./scope";
 
@@ -44,11 +45,15 @@ function joinCjkLines(tree: Nodes) {
   for (const [at, node] of texts) node.value = node.value.replace(/\n/g, (line, index: number) => (breaks.has(at + index) ? "" : line));
 }
 
-/** 当前渲染的块在整条消息里的编号，代码块用它记住有没有展开。 */
-const BlockContext = createContext({ id: "", source: "" });
+/** 当前渲染的块在整条消息里的编号和起始行，代码块用编号记住有没有展开。writing 表示末尾还在生成。 */
+const BlockContext = createContext({ id: "", source: "", line: 0, writing: false });
+
+/** 正在显示的回复里能操作的卡片，其他地方的卡片只供查看。 */
+export const AskContext = createContext<{ itemId: string; asks: ReplyAsk[] } | undefined>(undefined);
 
 function Pre({ node }: { node?: Element }) {
-  const { id, source } = useContext(BlockContext);
+  const { id, source, line, writing } = useContext(BlockContext);
+  const live = useContext(AskContext);
   const note = useContext(NoteContext);
   const code = node?.children.find((child): child is Element => child.type === "element" && child.tagName === "code");
   if (!code) return null;
@@ -56,8 +61,15 @@ function Pre({ node }: { node?: Element }) {
   const info = classes.find((name) => name.startsWith("language-"))?.slice("language-".length) ?? "";
   const body = textOf(code).replace(/\n$/, "");
   if (info === "ui" && code.position) {
-    const data = parseReplyCard(source.slice(code.position.start.offset, code.position.end.offset), body);
-    if (data) return <ReplyCard data={data} Link={note ? NoteAnchor : Anchor} />;
+    const { start, end } = code.position;
+    const Link = note ? NoteAnchor : Anchor;
+    const data = parseReplyCard(source.slice(start.offset, end.offset), body, writing ? { partial: !source.endsWith("\n") } : undefined);
+    if (data === null) return null;
+    if (data?.kind === "table") return <PlainTable data={data} Link={Link} />;
+    if (data) {
+      const index = data.writing ? -1 : live?.asks.findIndex(ask => ask.line === line + start.line - 1) ?? -1;
+      return <ReplyCard data={data} Link={Link} ask={index < 0 ? undefined : { itemId: live!.itemId, index, ask: live!.asks[index]! }} />;
+    }
   }
   return (
     <CodeBlock
@@ -172,24 +184,27 @@ const noteComponents: Partial<Components> = {
   img: InlineNoteImage,
 };
 
-const Block = memo(function Block({ id, source, keepLines }: { id: string; source: string; keepLines: boolean }) {
+const Block = memo(function Block({ id, source, line, writing, keepLines }: { id: string; source: string; line: number; writing: boolean; keepLines: boolean }) {
   const replyId = useContext(ReplyId);
   const tree = markdownTree(source);
   if (replyId && source.includes("[")) placeImageLinks(tree);
   if (!keepLines) joinCjkLines(tree);
   const content = toJsxRuntime(tree, { Fragment, jsx, jsxs, components: useContext(NoteContext) ? noteComponents : components, passNode: true });
-  return <BlockContext value={{ id, source: tree.source }}>{content}</BlockContext>;
+  return <BlockContext value={{ id, source: tree.source, line, writing }}>{content}</BlockContext>;
 });
 
-/** id 用来记住代码块的展开状态，消息用条目 ID。 */
-export function Markdown({ id, text, className, images = false, note }: { note?: string; id: string; text: string; className?: string; images?: boolean }) {
+/** id 用来记住代码块的展开状态，消息用条目 ID。writing 表示后面还有内容，没写完的卡片先显示骨架。 */
+export function Markdown({ id, text, className, images = false, note, writing = false }: {
+  note?: string; id: string; text: string; className?: string; images?: boolean; writing?: boolean;
+}) {
   const blocks = splitMarkdownBlocks(text);
+  const lines = blockLines(blocks);
   // 审批的说明按原样换行，不合并。
   const keepLines = !!className?.includes("whitespace-pre-line");
   return (
     <div className={cn("prose-tn selectable", className)}>
       <NoteContext value={note}><ReplyId value={images ? id : undefined}>{blocks.map((block, index) => (
-        <Block key={index} id={`${id}/${index}`} source={block} keepLines={keepLines} />
+        <Block key={index} id={`${id}/${index}`} source={block} line={lines[index]!} writing={writing && index === blocks.length - 1} keepLines={keepLines} />
       ))}</ReplyId></NoteContext>
     </div>
   );

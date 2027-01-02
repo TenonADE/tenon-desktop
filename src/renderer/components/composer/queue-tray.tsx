@@ -48,12 +48,12 @@ function Row({ id, item }: { id: string; item: Queued }) {
   );
 }
 
-/** 叠在输入框上方的待发内容。直接发送的只在断线、结果不明时才显示。 */
+/** 叠在输入框上方的待发内容。直接发送的和从卡片发出的，正在发时只在断线、结果不明时才显示。 */
 export function QueueTray({ id }: { id: string }) {
   const t = useT();
   const box = useApp((state) => sessionHost(state, id)?.outbox[id]);
   const online = useApp((state) => sessionOnline(state, id));
-  const items = box?.items.filter((item) => !item.direct || !online) ?? [];
+  const items = box?.items.filter((item) => !(item.direct || (item.card && item.sent)) || !online) ?? [];
   if (items.length === 0) return null;
   return (
     <div className="mb-2 animate-[composer-rise_var(--tn-duration-slow)_cubic-bezier(0.22,1,0.36,1)] rounded-lg bg-card px-1 text-meta shadow-card">

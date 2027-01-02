@@ -1,5 +1,5 @@
 import { t } from "@/i18n";
-import type { ReplyKind } from "./reply-card";
+import { replyKinds, type ReplyKind } from "./reply-card";
 
 /** 一条消息的文字上限（UTF-8 字节），约合 5 万 token。再长的转成附件，由 Agent 按需读取。 */
 export const MAX_TEXT = 150 * 1024;
@@ -61,7 +61,8 @@ export function codexText(text: string, markdown?: {
 }
 
 // 折叠回执可能已截断，未闭合时也只留标题或种类。
-export const replyTitles = (markdown: string) => markdown.replace(/^[ \t>]*(\x60{3,}|~{3,})[ \t]*ui[ \t]+(stats|chart|usage|compare)[ \t]*\r?$([\s\S]*?)(?:^[ \t>]*\1[\x60~]*[ \t]*\r?$|(?![\s\S]))/gm,
+const replyBlock = new RegExp(String.raw`^[ \t>]*(\x60{3,}|~{3,})[ \t]*ui[ \t]+(${replyKinds})[ \t]*\r?$([\s\S]*?)(?:^[ \t>]*\1[\x60~]*[ \t]*\r?$|(?![\s\S]))`, "gm");
+export const replyTitles = (markdown: string) => markdown.replace(replyBlock,
   (_, _marker, kind: ReplyKind, body: string) =>
     /^[ \t>]*title[ \t]*:[ \t]*(.*)$/m.exec(body)?.[1]?.trim() || t(`reply.${kind}`));
 

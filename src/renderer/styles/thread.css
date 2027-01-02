@@ -55,7 +55,7 @@
   background: var(--tn-surface-card);
 }
 /* 单独成卡的正文按文字收窄。代码块、表格、图片和交互内容仍用整栏。 */
-.tn-reply-only:not(:has(pre, table, button, img, hr)) {
+.tn-reply-only:not(:has(pre, table, section, button, img, hr)) {
   width: fit-content;
   max-width: 100%;
 }

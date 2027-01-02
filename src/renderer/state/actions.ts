@@ -1697,16 +1697,37 @@ export async function sendInput(key: string, queue = false): Promise<void> {
   const composed = input && compose(state, key, input);
   if (!composed || inputHeld(state, key, input)) return;
   if (isDraftKey(key)) return createTask(key, composed);
+  setInput(key, { text: "", mentions: [], attachments: [], answers: undefined });
+  submit(key, composed, queue);
+  flushInputs();
+}
+
+/** 按现在的状态发出、插话或排队。 */
+function submit(key: string, composed: Queued, queue = false): void {
+  const state = useApp.getState();
   const mode = sendModeOf(state, key, composed);
   // 前面排队的会改掉对话的配置，要排队的（插话没成也会转为排队）没改过选择也记下来。
   const item: Queued = mode !== "send" || state.nextConfig[key]
     ? { ...composed, next: { runtimeId: state.sessions[key]!.session!.runtimeId, config: sessionConfig(state, key) } } : composed;
-  setInput(key, { text: "", mentions: [], attachments: [], answers: undefined });
-  if (mode === "send") post(key, { ...item, direct: true }, "send");
+  if (mode === "send") post(key, item.card ? item : { ...item, direct: true }, "send");
   else if (mode === "steer" && !queue) post(key, item, "steer");
   // 回答排在其他话前面，本轮结束后先发。
   else updateOutbox(key, (box) => ({ ...box, items: item.answers ? placeSent(box.items, item) : [...box.items, item] }));
-  flushInputs();
+}
+
+/** 现在不能从回复的卡片上发送的原因。发消息会跳过正在等的提问，所以要先回答它。 */
+export function cardBlock(state: AppState, key: string) {
+  if (!sessionLive(state, key)) return "reply.offline";
+  if (askedBatch(state, key) || nativeQuestionToSkip(state, key)) return "reply.question";
+  return state.handoffs[key] ? "reply.handoff" : undefined;
+}
+
+/** 把卡片上的回答作为一条普通消息发出，输入框里的内容不动。card 是卡片所在的回复。 */
+export function sendCard(key: string, card: string, text: string): void {
+  const state = useApp.getState();
+  if (cardBlock(state, key) || sessionHost(state, key)?.outbox[key]?.items.some(item => item.card === card && item.text === text)) return;
+  const composed = compose(state, key, { text, mentions: [] });
+  if (composed && !inputHeld(state, key, composed)) submit(key, { ...composed, card });
 }
 
 /** 把写在 key 里的话发给刚建好或刚换了 Agent 的对话。等它建好时仍可增删附件，只从输入框扣除这次发送的内容。before 是开始时的输入。 */
@@ -1875,6 +1896,7 @@ async function deliver(id: string, item: Queued, sent: SendTurn | SteerTurn): Pr
   try {
     const result = await c.request(sent, item.id);
     if (!active(c)) return;
+    if (item.card) updateSlice(id, slice => ({ ...slice, cardSent: [...slice.cardSent ?? [], { card: item.card!, text: item.text }] }));
     removeQueued(id, item.id);
     const state = useApp.getState();
     if (changed && isPlain(state, id)) rememberChoice(c.hostId, state.sessions[id]!.session!, changed);

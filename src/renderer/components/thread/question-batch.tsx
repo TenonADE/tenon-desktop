@@ -17,8 +17,8 @@ export function QuestionBatchCard(props: Props) {
   return <div data-reveal={props.item.id} className="@container">{props.item.status === "pending" ? <Waiting {...props} /> : <Settled {...props} />}</div>;
 }
 
-const optionClass = "grid grid-cols-[var(--tn-size-icon)_minmax(0,1fr)] items-start gap-x-2 rounded-sm px-2 py-2 group-enabled:hover:bg-hover has-[[type=radio]:checked]:bg-selected";
-const radioClass = "mt-[calc((1lh-var(--tn-size-icon))/2)] size-icon appearance-none rounded-full border-[1.5px] border-fg-subtle outline-none checked:border-[4.5px] checked:border-link focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-code-surface";
+export const optionClass = "grid grid-cols-[var(--tn-size-icon)_minmax(0,1fr)] items-start gap-x-2 rounded-sm px-2 py-2 group-enabled:hover:bg-hover has-[[type=radio]:checked]:bg-selected";
+export const radioClass = "mt-[calc((1lh-var(--tn-size-icon))/2)] size-icon appearance-none rounded-full border-[1.5px] border-fg-subtle outline-none checked:border-[4.5px] checked:border-link focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-code-surface";
 
 function Waiting({ item: { id, questions }, sessionId }: Props) {
   const t = useT();
